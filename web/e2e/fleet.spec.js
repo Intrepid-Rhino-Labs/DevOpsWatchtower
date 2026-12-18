@@ -8,6 +8,10 @@ test('apps and uptime checks show what they push, not machine numbers', async ({
   await expect(app).toContainText('demo.queue.depth', { timeout: 15000 })
   await expect(app).toContainText('queue=runner')
   await expect(app).toContainText('demo.requests')
+  // A gauge named for when something ran, in Unix seconds, reads as how long ago, never as a number like 1.8G.
+  const ran = app.locator('tr', { hasText: 'demo.job_ran' })
+  await expect(ran).toContainText(/2m ago$/)
+  await expect(ran).not.toContainText(/\d\.\dG\b/)
   await expect(page.getByTestId('fleet-row').filter({ hasText: 'demo-api' })).toHaveCount(0)
   // Its probe of its own health page passes.
   const check = page.getByTestId('checks-card').locator('[data-check="healthz"]')
