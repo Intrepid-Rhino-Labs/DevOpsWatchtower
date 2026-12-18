@@ -23,6 +23,14 @@ user_for() { # user_for <name> <home>: a system user with no login
   id "$1" >/dev/null 2>&1 || useradd --system --home-dir "$2" --no-create-home --shell /usr/sbin/nologin "$1"
 }
 
+# collector_failed: says the collector isn't running, with its own last log lines, and stops. Without it, a
+# collector that exits at start (a bad flag, an origin it refuses) only shows as enrolling refused 30 times.
+collector_failed() {
+  echo "the collector isn't running. Its last log lines (journalctl -u watchtower for more):" >&2
+  journalctl -u watchtower.service -n 12 --no-pager -o cat >&2 || true
+  exit 1
+}
+
 install -d -m 0755 /etc/watchtower
 
 if [ "$role" = collector ]; then
@@ -43,6 +51,18 @@ if [ "$role" = collector ]; then
   systemctl daemon-reload
   systemctl enable watchtower.service
   systemctl restart watchtower.service
+  # It fails at start, if at all: systemd then restarts it every 5 s, so for a while it is not active, or a
+  # new process. Ten seconds of the same process, active, means it started.
+  pid=""
+  i=0
+  while [ "$i" -lt 10 ]; do
+    sleep 1
+    systemctl is-active --quiet watchtower.service || collector_failed
+    now="$(systemctl show -p MainPID --value watchtower.service)"
+    [ -z "$pid" ] || [ "$now" = "$pid" ] || collector_failed
+    pid="$now"
+    i=$((i + 1))
+  done
 fi
 
 # The agent, on every host (the collector's own included).
@@ -80,6 +100,7 @@ if [ ! -s "$token" ]; then
   n=0
   until runuser -u watchtower-agent -- env WATCHTOWER_GROUP_KEY="${WATCHTOWER_GROUP_KEY:-}" /usr/local/bin/watchtower-agent enroll "$@"; do
     n=$((n + 1))
+    [ "$role" != collector ] || systemctl is-active --quiet watchtower.service || collector_failed
     [ "$n" -lt 30 ] || { echo "could not enroll with $WATCHTOWER_COLLECTOR" >&2; exit 1; }
     sleep 10
   done
