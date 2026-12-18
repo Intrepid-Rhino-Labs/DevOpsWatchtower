@@ -1,0 +1,12 @@
+DevOpsWatchtower
+Copyright 2026 Intrepid Rhino, LLC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes software developed by other projects, among them:
+- Prometheus (https://prometheus.io/), Copyright The Prometheus Authors, Apache License 2.0. DevOpsWatchtower
+  builds on a fork of its TSDB package (github.com/Intrepid-Rhino-Labs/prometheus).
+- Vue, vue-router and uPlot, MIT License, bundled into the dashboard.
+
+The release tarballs carry the licence and NOTICE files of every dependency built into the binaries, in
+third_party/ (made by deploy/notices.sh).

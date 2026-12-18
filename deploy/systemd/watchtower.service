@@ -1,0 +1,40 @@
+[Unit]
+Description=DevOpsWatchtower collector
+Documentation=https://github.com/Intrepid-Rhino-Labs/DevOpsWatchtower
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=watchtower
+Group=watchtower
+# WATCHTOWER_FLAGS: --origin, --acme-domain, --ses-region, --smtp-from, --rules and the like (install.sh writes it).
+EnvironmentFile=/etc/watchtower/collector.env
+ExecStart=/usr/local/bin/watchtower --listen :443 --data /var/lib/watchtower/collector $WATCHTOWER_FLAGS
+Restart=always
+RestartSec=5
+# Stopping waits for the TSDB to close cleanly.
+TimeoutStopSec=60
+LimitNOFILE=65536
+# Memory: past MemoryHigh the kernel reclaims from the collector and slows it; at MemoryMax it is killed
+# and restarted alone, instead of the machine's OOM killer choosing among everything on it. The
+# collector sets Go's soft limit to 90% of MemoryHigh, so it collects garbage harder before either.
+MemoryHigh=80%
+MemoryMax=90%
+
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/watchtower
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

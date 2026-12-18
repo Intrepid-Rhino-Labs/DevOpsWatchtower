@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The DevOpsWatchtower agent on a Mac, installed by install-macos.sh, which fills in __COLLECTOR__ and
+  __SOURCE__. It runs as the hidden user _watchtower: everything it reads (CPU, memory, disks, network,
+  battery, sleep notifications) needs no privilege.
+  The Mac's own work comes first: Background has macOS hold its CPU and disk below anything a person is
+  using, and the agent exits past 256 MB of memory for launchd to start it again (launchd has no memory
+  cap of its own). It normally uses about 20 MB and well under 1% of a CPU.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.watchtower.agent</string>
+	<key>UserName</key>
+	<string>_watchtower</string>
+	<key>GroupName</key>
+	<string>_watchtower</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/local/bin/watchtower-agent</string>
+		<string>--collector</string>
+		<string>__COLLECTOR__</string>
+		<string>--source</string>
+		<string>__SOURCE__</string>
+		<string>--token-file</string>
+		<string>/usr/local/var/watchtower-agent/token</string>
+		<string>--buffer-dir</string>
+		<string>/usr/local/var/watchtower-agent/buffer</string>
+		<string>--update-request</string>
+		<string>/usr/local/var/watchtower-agent/update-request</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>GOMEMLIMIT</key>
+		<string>96MiB</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>5</integer>
+	<!-- On stop the agent sends what is buffered, then its goodbye, each within 5 s. -->
+	<key>ExitTimeOut</key>
+	<integer>30</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>LowPriorityIO</key>
+	<true/>
+	<key>Nice</key>
+	<integer>10</integer>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>StandardErrorPath</key>
+	<string>/usr/local/var/log/watchtower-agent.log</string>
+	<key>StandardOutPath</key>
+	<string>/usr/local/var/log/watchtower-agent.log</string>
+</dict>
+</plist>

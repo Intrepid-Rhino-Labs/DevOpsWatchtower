@@ -1,0 +1,8 @@
+# gitleaks (CI and local): the default rules, less the made-up credentials the tests use to prove that
+# names which look like secrets are refused or redacted.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fake credentials in tests"
+paths = ['''internal/wire/[^/]+_test\.go''']

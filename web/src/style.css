@@ -1,0 +1,489 @@
+@import "tailwindcss";
+/* The committed build is not a source: scanning it made each build depend on the one before. */
+@source not "../dist";
+@source not "../e2e";
+@source not "../test-results";
+
+/* Every colour the dashboard uses, as tokens. Chart series take the validated categorical palette in fixed
+   order (the dataviz reference palette, adjacent pairs checked for colour-vision deficiency in both modes);
+   status colours are a separate set kept for state (up, late, down, firing) and always come with a label.
+   The theme follows the system unless the viewer picks one, which sets data-theme on <html>. */
+:root {
+  color-scheme: light;
+  --color-bg: #f3f3f0;
+  --color-surface: #fcfcfb;
+  --color-surface-2: #f0efec;
+  --color-surface-3: #e6e5e0;
+  --color-border: #e1e0d9;
+  --color-border-strong: #c3c2b7;
+  --color-text: #0b0b0b;
+  --color-text-2: #52514e;
+  --color-text-muted: #6b6a66;
+  --color-axis: #898781;
+  --color-grid: #ebeae5;
+  --color-accent: #1c5cab;
+  --color-accent-fill: #2a78d6;
+  --color-accent-wash: rgba(42, 120, 214, 0.1);
+  --color-on-accent: #ffffff;
+  --color-button: #0b0b0b;
+  --color-button-text: #ffffff;
+  --color-focus: #2a78d6;
+
+  --color-good: #0ca30c;
+  --color-good-text: #006300;
+  --color-warning: #fab219;
+  --color-warning-text: #8a5a00;
+  --color-serious: #ec835a;
+  --color-critical: #d03b3b;
+  --color-critical-text: #b42d2d;
+  --color-critical-wash: rgba(208, 59, 59, 0.08);
+  --color-warning-wash: rgba(250, 178, 25, 0.12);
+  --color-silenced: #898781;
+
+  /* Older names, kept for state dots. */
+  --color-up: var(--color-good);
+  --color-late: var(--color-warning);
+  --color-down: var(--color-critical);
+
+  --color-series-1: #2a78d6;
+  --color-series-2: #eb6834;
+  --color-series-3: #1baf7a;
+  --color-series-4: #eda100;
+  --color-series-5: #e87ba4;
+  --color-series-6: #008300;
+  --color-series-7: #6250d6;
+  --color-series-8: #e34948;
+
+  /* Sequential blue ramp, low to high, for magnitude on the fleet tiles. */
+  --color-seq-1: #cde2fb;
+  --color-seq-2: #9ec5f4;
+  --color-seq-3: #6da7ec;
+  --color-seq-4: #3987e5;
+  --color-seq-5: #256abf;
+  --color-seq-6: #184f95;
+  --color-seq-7: #0d366b;
+
+  /* Deployment windows and events on charts. */
+  --color-band: rgba(98, 80, 214, 0.08);
+  --color-band-edge: rgba(98, 80, 214, 0.55);
+  --color-event: #6250d6;
+  --color-select: rgba(42, 120, 214, 0.14);
+
+  --shadow-pop: 0 10px 30px -10px rgba(11, 11, 11, 0.25), 0 0 0 1px rgba(11, 11, 11, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-bg: #0d0d0d;
+    --color-surface: #1a1a19;
+    --color-surface-2: #232321;
+    --color-surface-3: #2e2e2b;
+    --color-border: #2c2c2a;
+    --color-border-strong: #45453f;
+    --color-text: #f0efec;
+    --color-text-2: #c3c2b7;
+    --color-text-muted: #9c9b92;
+    --color-axis: #898781;
+    --color-grid: #262624;
+    --color-accent: #6da7ec;
+    --color-accent-fill: #3987e5;
+    --color-accent-wash: rgba(57, 135, 229, 0.16);
+    --color-button: #f0efec;
+    --color-button-text: #0b0b0b;
+    --color-focus: #6da7ec;
+    --color-good-text: #3ec43e;
+    --color-warning-text: #fab219;
+    --color-critical-text: #f07575;
+    --color-critical-wash: rgba(208, 59, 59, 0.16);
+    --color-series-1: #3987e5;
+    --color-series-2: #d95926;
+    --color-series-3: #199e70;
+    --color-series-4: #c98500;
+    --color-series-5: #d55181;
+    --color-series-6: #0ca30c;
+    --color-series-7: #9085e9;
+    --color-series-8: #e66767;
+    --color-seq-1: #104281;
+    --color-seq-2: #184f95;
+    --color-seq-3: #1c5cab;
+    --color-seq-4: #2a78d6;
+    --color-seq-5: #5598e7;
+    --color-seq-6: #86b6ef;
+    --color-seq-7: #b7d3f6;
+    --color-band: rgba(144, 133, 233, 0.12);
+    --color-band-edge: rgba(144, 133, 233, 0.6);
+    --color-event: #9085e9;
+    --color-select: rgba(57, 135, 229, 0.2);
+    --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0d0d0d;
+  --color-surface: #1a1a19;
+  --color-surface-2: #232321;
+  --color-surface-3: #2e2e2b;
+  --color-border: #2c2c2a;
+  --color-border-strong: #45453f;
+  --color-text: #f0efec;
+  --color-text-2: #c3c2b7;
+  --color-text-muted: #9c9b92;
+  --color-axis: #898781;
+  --color-grid: #262624;
+  --color-accent: #6da7ec;
+  --color-accent-fill: #3987e5;
+  --color-accent-wash: rgba(57, 135, 229, 0.16);
+  --color-button: #f0efec;
+  --color-button-text: #0b0b0b;
+  --color-focus: #6da7ec;
+  --color-good-text: #3ec43e;
+  --color-warning-text: #fab219;
+  --color-critical-text: #f07575;
+  --color-critical-wash: rgba(208, 59, 59, 0.16);
+  --color-series-1: #3987e5;
+  --color-series-2: #d95926;
+  --color-series-3: #199e70;
+  --color-series-4: #c98500;
+  --color-series-5: #d55181;
+  --color-series-6: #0ca30c;
+  --color-series-7: #9085e9;
+  --color-series-8: #e66767;
+  --color-seq-1: #104281;
+  --color-seq-2: #184f95;
+  --color-seq-3: #1c5cab;
+  --color-seq-4: #2a78d6;
+  --color-seq-5: #5598e7;
+  --color-seq-6: #86b6ef;
+  --color-seq-7: #b7d3f6;
+  --color-band: rgba(144, 133, 233, 0.12);
+  --color-band-edge: rgba(144, 133, 233, 0.6);
+  --color-event: #9085e9;
+  --color-select: rgba(57, 135, 229, 0.2);
+  --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .num,
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Small, shared pieces the pages compose. */
+@layer components {
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .card-title {
+    font-weight: 600;
+    font-size: 0.875rem;
+  }
+  .eyebrow {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .muted {
+    color: var(--color-text-muted);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover {
+    background: var(--color-surface-2);
+    border-color: var(--color-border-strong);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .btn-primary {
+    background: var(--color-button);
+    border-color: var(--color-button);
+    color: var(--color-button-text);
+  }
+  .btn-primary:hover {
+    background: var(--color-button);
+    border-color: var(--color-button);
+    opacity: 0.88;
+  }
+  .btn-danger {
+    color: var(--color-critical-text);
+  }
+  .btn-danger:hover {
+    background: var(--color-critical-wash);
+    border-color: var(--color-critical);
+  }
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+  .btn-ghost:hover {
+    background: var(--color-surface-2);
+    border-color: transparent;
+  }
+  .btn-sm {
+    min-height: 1.625rem;
+    padding: 0 0.5rem;
+    font-size: 0.8125rem;
+    border-radius: 6px;
+  }
+  .btn-icon {
+    padding: 0;
+    width: 2rem;
+  }
+  .btn-icon.btn-sm {
+    width: 1.625rem;
+  }
+
+  .input,
+  .select {
+    min-height: 2rem;
+    padding: 0 0.625rem;
+    border-radius: 7px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    min-width: 0;
+  }
+  .input:focus,
+  .select:focus {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -1px;
+  }
+  .input::placeholder {
+    color: var(--color-text-muted);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+    color: var(--color-text-2);
+  }
+
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    border-radius: 8px;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+  }
+  .seg > button,
+  .seg > a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.625rem;
+    padding: 0 0.625rem;
+    border-radius: 6px;
+    color: var(--color-text-2);
+    font-weight: 500;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg > [aria-pressed="true"],
+  .seg > [aria-selected="true"],
+  .seg > .router-link-active {
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--color-border);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.0625rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--color-surface-2);
+    color: var(--color-text-2);
+    border: 1px solid var(--color-border);
+  }
+  .badge-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    flex: none;
+  }
+
+  .tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+  }
+  .tbl th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--color-border);
+    white-space: nowrap;
+  }
+  .tbl td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: middle;
+  }
+  .tbl tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .tbl tbody tr:hover td {
+    background: var(--color-surface-2);
+  }
+  .tbl .r {
+    text-align: right;
+  }
+
+  .link {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.3rem;
+    border-radius: 4px;
+    border: 1px solid var(--color-border-strong);
+    border-bottom-width: 2px;
+    font-size: 0.6875rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--color-text-2);
+    background: var(--color-surface);
+  }
+
+  .pop {
+    background: var(--color-surface);
+    border-radius: 10px;
+    box-shadow: var(--shadow-pop);
+    color: var(--color-text);
+  }
+
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    background: var(--color-accent-wash);
+    color: var(--color-text);
+    font-size: 0.8125rem;
+  }
+  .notice-error {
+    background: var(--color-critical-wash);
+  }
+}
+
+dialog.modal {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  max-width: min(32rem, calc(100vw - 2rem));
+  width: 100%;
+}
+dialog.modal::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  /* With overscroll-behavior on the dialog, scrolling over the backdrop or inside it leaves the page still. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog.modal:modal {
+  overscroll-behavior: contain;
+}
+
+/* uPlot's own legend is replaced by ours; its cursor and selection take our tokens. */
+.u-legend {
+  display: none;
+}
+.u-cursor-x,
+.u-cursor-y {
+  border-color: var(--color-border-strong) !important;
+}
+.u-select {
+  background: var(--color-select) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Brand (components/Brand.vue): logo-light on the light theme, logo-dark on the dark one, with no backing
+   card. Same three theme scopes as the colour tokens, so only one renders. */
+.brand-on-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-on-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .brand-on-dark {
+    display: block;
+  }
+}
+:root[data-theme="dark"] .brand-on-light {
+  display: none;
+}
+:root[data-theme="dark"] .brand-on-dark {
+  display: block;
+}

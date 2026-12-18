@@ -1,0 +1,14 @@
+/bin/
+*.test
+*.out
+/data/
+/.fleet-job/
+/web/node_modules/
+/.cache/
+/web/test-results/
+/web/playwright-report/
+/dist/
+/watchtower
+/watchtower-agent
+/watchtower-load
+/devserver

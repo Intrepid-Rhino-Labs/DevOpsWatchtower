@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The DevOpsWatchtower agent's updater on a Mac, the counterpart of watchtower-agent-update.path on Linux.
+  When the dashboard asks the agent to update, the agent writes its request file; launchd starts this,
+  as root because the agent, running as _watchtower, cannot replace its own binary. It fetches the
+  release the collector offers over TLS, checks its SHA-256 and the new binary's version, puts it in
+  place and restarts dev.watchtower.agent. install-macos.sh fills in __COLLECTOR__.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>dev.watchtower.agent-update</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/local/bin/watchtower-agent</string>
+		<string>update</string>
+		<string>--collector</string>
+		<string>__COLLECTOR__</string>
+		<string>--update-request</string>
+		<string>/usr/local/var/watchtower-agent/update-request</string>
+	</array>
+	<key>WatchPaths</key>
+	<array>
+		<string>/usr/local/var/watchtower-agent/update-request</string>
+	</array>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardErrorPath</key>
+	<string>/usr/local/var/log/watchtower-agent-update.log</string>
+	<key>StandardOutPath</key>
+	<string>/usr/local/var/log/watchtower-agent-update.log</string>
+</dict>
+</plist>

@@ -1,0 +1,47 @@
+[Unit]
+Description=DevOpsWatchtower agent
+Documentation=https://github.com/Intrepid-Rhino-Labs/DevOpsWatchtower
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=watchtower-agent
+Group=watchtower-agent
+# WATCHTOWER_AGENT_FLAGS: --collector and --source (install.sh writes it). On a host with Docker,
+# install.sh adds the docker group in a drop-in: reading the socket is root-equivalent, and the agent
+# only sends it GET requests.
+EnvironmentFile=/etc/watchtower/agent.env
+# --update-request: when the dashboard asks this agent to update, it writes the file, and the root-owned
+# watchtower-agent-update.path starts the update.
+ExecStart=/usr/local/bin/watchtower-agent --token-file /var/lib/watchtower-agent/token --buffer-dir /var/lib/watchtower-agent/buffer --update-request /var/lib/watchtower-agent/update-request $WATCHTOWER_AGENT_FLAGS
+Restart=always
+RestartSec=5
+# On stop the agent sends what is buffered, then its goodbye, each within 5 s.
+TimeoutStopSec=30
+# The host's own work always comes first. The agent normally uses about 20 MB and well under 1% of a CPU;
+# these bound it if something goes wrong, such as a collector that is down or slow for hours: a lower
+# share of CPU and disk than the host's services, at most half a CPU, a memory cap it is restarted at,
+# and first in line for the OOM killer.
+CPUWeight=20
+IOWeight=20
+CPUQuota=50%
+MemoryHigh=128M
+MemoryMax=256M
+OOMScoreAdjust=500
+Environment=GOMEMLIMIT=96MiB
+StateDirectory=watchtower-agent
+StateDirectoryMode=0700
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/watchtower-agent
+PrivateTmp=true
+ProtectKernelModules=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

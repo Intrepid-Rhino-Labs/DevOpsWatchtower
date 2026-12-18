@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package watchtower.v1;
+
+option go_package = "github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/wire/pb";
+
+// PushRequest is the body of POST /api/v1/ingest, zstd compressed.
+message PushRequest {
+  string source = 1;
+  // stream is a random id the agent picks when it creates its buffer. A new stream starts its
+  // sequence numbers again.
+  string stream = 2;
+  // batches are in ascending seq order.
+  repeated Batch batches = 3;
+  // goodbye says the source is stopping on purpose, so the collector retires it instead of alarming on
+  // its silence. Every push after a spot interruption notice carries it, until the host stops.
+  bool goodbye = 4;
+  // goodbye_reason is "shutdown", "spot-interruption" or "sleep" (a Mac going to sleep; collectors before
+  // v0.24.0 refuse it, and the agent then says "shutdown").
+  string goodbye_reason = 5;
+}
+
+// Batch is one collection, numbered per stream.
+message Batch {
+  uint64 seq = 1;
+  repeated Series series = 2;
+}
+
+enum Kind {
+  KIND_GAUGE = 0;
+  KIND_COUNTER = 1;
+}
+
+message Label {
+  string name = 1;
+  string value = 2;
+}
+
+message Series {
+  string metric = 1;
+  repeated Label labels = 2;
+  Kind kind = 3;
+  repeated int64 timestamps_ms = 4;
+  repeated double values = 5;
+}
+
+message PushResponse {
+  string stream = 1;
+  // acked_seq is the highest seq of this stream the collector has stored. Every batch at or below it
+  // is durable and need not be sent again.
+  uint64 acked_seq = 2;
+  uint32 samples_stored = 3;
+  // samples_rejected were refused by storage: out of order, too old, or a different value for a
+  // timestamp already stored.
+  uint32 samples_rejected = 4;
+  uint32 duplicate_batches = 5;
+  // invalid_batches failed validation and were skipped; their seq still counts as acked. Collectors
+  // since per-series checks refuse the bad series instead and leave this at zero.
+  uint32 invalid_batches = 6;
+  // refused_series were dropped because a label value looked like a secret or the series broke a wire
+  // limit (a label value too long, say); their samples count in samples_rejected too.
+  uint32 refused_series = 7;
+}

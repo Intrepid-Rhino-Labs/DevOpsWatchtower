@@ -1,0 +1,23 @@
+import { expect } from '@playwright/test'
+
+let n = 0
+export const uniqueEmail = (testInfo, tag) => `${tag}-${testInfo.project.name}-${Date.now()}-${n++}@example.com`
+
+// signIn uses an invite link the way a new person would: open it, press Continue, land on the fleet.
+export async function signIn(page, email, role = 'admin') {
+  const link = await (await page.request.get(`/__test/invite?email=${encodeURIComponent(email)}&role=${role}`)).text()
+  await page.goto(link.replace(/^https?:\/\/[^/]+/, ''))
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('me')).toHaveText(email)
+}
+
+export async function noSideScroll(page) {
+  // clientWidth, not innerWidth: an emulated phone zooms out to fit wide content, which hides the overflow
+  // in innerWidth.
+  const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
+  expect(sw, 'page scrolls sideways').toBeLessThanOrEqual(cw)
+}
+
+// nav clicks a link in the main navigation (the left rail, or the bottom tabs on a phone). Pages have
+// other links with the same words, such as the fleet's "Alarms firing" tile.
+export const nav = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name })

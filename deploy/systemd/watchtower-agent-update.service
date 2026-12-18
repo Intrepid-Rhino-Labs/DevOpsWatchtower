@@ -1,0 +1,19 @@
+[Unit]
+Description=DevOpsWatchtower agent update
+Documentation=https://github.com/Intrepid-Rhino-Labs/DevOpsWatchtower
+# Started by watchtower-agent-update.path when the agent writes its request file, after the dashboard asks
+# for an update. It fetches the release the collector offers over TLS, checks its SHA-256 and the new
+# binary's version, puts it in place and restarts the agent. It runs as root because the agent, which runs
+# as watchtower-agent on a read-only system, cannot replace its own binary.
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/watchtower/agent.env
+ExecStart=/usr/local/bin/watchtower-agent update $WATCHTOWER_AGENT_FLAGS --update-request /var/lib/watchtower-agent/update-request
+TimeoutStartSec=10min
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/usr/local/bin /var/lib/watchtower-agent
+ProtectHome=true
+PrivateTmp=true
