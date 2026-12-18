@@ -340,3 +340,42 @@ func TestCapCountsOnlyUnackedBatchesAsDropped(t *testing.T) {
 		t.Fatalf("dropped %d + pending %d, want %d", st.Dropped, st.Pending, 450-5)
 	}
 }
+
+// Snapshot answers while another holds the lock, as an Append syncing to a slow disk does, and follows
+// each Append and Ack.
+func TestSnapshotNeverWaitsAndFollowsChanges(t *testing.T) {
+	b, err := Open(t.TempDir(), DefaultOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if s := b.Snapshot(); s.NextSeq != 1 || s.Pending != 0 {
+		t.Fatalf("fresh snapshot = %+v", s)
+	}
+	for range 3 {
+		if _, err := b.Append(func(seq uint64) ([]byte, error) { return []byte("x"), nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := b.Snapshot(); s != b.Stats() || s.Pending != 3 || s.NextSeq != 4 {
+		t.Fatalf("after 3 appends: snapshot %+v, stats %+v", s, b.Stats())
+	}
+	if err := b.Ack(2); err != nil {
+		t.Fatal(err)
+	}
+	if s := b.Snapshot(); s != b.Stats() || s.Pending != 1 || s.Acked != 2 {
+		t.Fatalf("after ack: snapshot %+v, stats %+v", s, b.Stats())
+	}
+	b.mu.Lock()
+	got := make(chan Stats, 1)
+	go func() { got <- b.Snapshot() }()
+	select {
+	case s := <-got:
+		if s.Pending != 1 {
+			t.Errorf("snapshot under the lock = %+v", s)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("Snapshot waited for the lock")
+	}
+	b.mu.Unlock()
+}

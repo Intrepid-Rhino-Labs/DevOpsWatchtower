@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -101,6 +102,10 @@ type Buffer struct {
 	savedAckAt time.Time
 	enc        *zstd.Encoder
 	dec        *zstd.Decoder
+
+	// snapshot is Stats as of the last change, for readers that must not wait on the lock while an Append
+	// syncs to a slow disk.
+	snapshot atomic.Pointer[Stats]
 }
 
 // ackFile holds the highest acked seq, so a restarted agent does not resend what the collector has.
@@ -183,6 +188,7 @@ func Open(dir string, opts Options) (*Buffer, error) {
 			b.savedAck = b.acked
 		}
 	}
+	b.publish()
 	return b, nil
 }
 
@@ -331,6 +337,7 @@ func (b *Buffer) Stream() string { return b.stream }
 func (b *Buffer) Append(build func(seq uint64) ([]byte, error)) (uint64, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer b.publish()
 	now := b.opts.Now()
 	active := b.segments[len(b.segments)-1]
 	if active.size >= b.opts.SegmentBytes || (len(active.records) > 0 && now.Sub(active.created) >= b.opts.SegmentAge) {
@@ -432,6 +439,7 @@ func (b *Buffer) Pending(max int) ([]Record, error) {
 func (b *Buffer) Ack(seq uint64) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer b.publish()
 	if seq >= b.nextSeq {
 		// The collector holds this stream further than this buffer has numbered, which happens when the
 		// buffer's segments were lost but its stream file kept. Number on from there, or every new batch
@@ -462,6 +470,26 @@ type Stats struct {
 func (b *Buffer) Stats() Stats {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.stats()
+}
+
+// Snapshot is Stats as of the buffer's last Append or Ack. It never waits, so a reader on a timer gets
+// figures at most one change old instead of stalling behind a sync.
+func (b *Buffer) Snapshot() Stats {
+	if s := b.snapshot.Load(); s != nil {
+		return *s
+	}
+	return b.Stats()
+}
+
+// publish stores the current Stats for Snapshot; the caller holds the lock.
+func (b *Buffer) publish() {
+	s := b.stats()
+	b.snapshot.Store(&s)
+}
+
+// stats counts what the buffer holds; the caller holds the lock.
+func (b *Buffer) stats() Stats {
 	var pending uint64
 	for _, s := range b.segments {
 		for _, r := range s.records {
