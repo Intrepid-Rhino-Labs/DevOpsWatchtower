@@ -170,9 +170,10 @@ function sizeLine(r) {
     .filter(Boolean).join(' · ')
 }
 const labelText = (labels) => Object.entries(labels ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')
-// A gauge named ..._seconds whose value is a Unix time (2001 to tomorrow), such as a backup's last
-// success, reads as how long ago it was; durations in seconds are far smaller than that.
-const isTimestamp = (s) => !s.counter && /_seconds$/.test(s.metric) && s.value >= 1e9 && s.value <= Date.now() / 1000 + 86400
+// A gauge named for a time (..._seconds, ..._at, ..._ran, ..._timestamp) whose value is a Unix time (2001 to
+// tomorrow), such as a backup's last success or when a deploy follower last ran, reads as how long ago it was;
+// durations in seconds are far smaller than that. A size or count needs the name too, since it can fall in that range.
+const isTimestamp = (s) => !s.counter && /_(seconds|at|ran|timestamp)$/.test(s.metric) && s.value >= 1e9 && s.value <= Date.now() / 1000 + 86400
 const seriesValue = (s) => {
   if (s.value == null) return 'n/a'
   if (isTimestamp(s)) return formatAgo(s.value * 1000, Date.now())

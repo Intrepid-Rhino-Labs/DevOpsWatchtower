@@ -405,6 +405,8 @@ func main() {
 				{Metric: "demo.queue.depth", Labels: []*pb.Label{{Name: "queue", Value: "runner"}}, TimestampsMs: []int64{t.UnixMilli()}, Values: []float64{math.Round(6 + 5*math.Sin(phase*3))}},
 				{Metric: "demo.queue.depth", Labels: []*pb.Label{{Name: "queue", Value: "mail"}}, TimestampsMs: []int64{t.UnixMilli()}, Values: []float64{math.Round(1 + math.Sin(phase))}},
 				{Metric: "demo.requests", Kind: pb.Kind_KIND_COUNTER, TimestampsMs: []int64{t.UnixMilli()}, Values: []float64{requests}},
+				// When its last job ran, in Unix seconds, as a deploy follower reports: the page shows it as how long ago.
+				{Metric: "demo.job_ran", TimestampsMs: []int64{t.UnixMilli()}, Values: []float64{float64(t.Unix() - 120)}},
 			}
 			if _, err := st.Ingest(context.Background(), &pb.PushRequest{Source: "demo-api", Stream: "dev-demo-api", Batches: []*pb.Batch{{Seq: seq, Series: series}}}); err != nil {
 				logger.Error("demo-api push", "err", err)
