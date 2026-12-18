@@ -204,7 +204,13 @@ type Agent struct {
 	// afresh: launchd, unlike systemd, has no memory cap of its own.
 	MaxRSS     float64
 	overMemory atomic.Bool
+	// appendBatch writes one batch to the buffer: Buffer.Append, unless a test slows it down.
+	appendBatch func(build func(seq uint64) ([]byte, error)) (uint64, error)
 }
+
+// writeQueue is how many collected batches may wait for the buffer: a minute at the default interval.
+// Past that, collection waits for room rather than holding more in memory.
+const writeQueue = 600
 
 // ErrOverMemory is Run's error when the agent stopped for passing MaxRSS.
 var ErrOverMemory = errors.New("the agent's resident size passed its limit")
@@ -297,7 +303,7 @@ func (a *Agent) Batch(tick int, at time.Time) func(seq uint64) ([]byte, error) {
 		}
 	}
 	samples = append(samples, self...)
-	st := a.Buffer.Stats()
+	st := a.Buffer.Snapshot()
 	samples = append(samples,
 		collect.Sample{Metric: "watchtower.agent.dropped_batches", Kind: collect.Counter, Value: float64(st.Dropped)},
 		collect.Sample{Metric: "watchtower.agent.rejected_batches", Kind: collect.Counter, Value: float64(a.Sender.Rejected.Load())},
@@ -319,7 +325,7 @@ func (a *Agent) taskBatch(at time.Time) func(seq uint64) ([]byte, error) {
 		a.Logger.Warn("task metadata", "err", err)
 	}
 	samples = append(samples, a.Host.Self()...)
-	st := a.Buffer.Stats()
+	st := a.Buffer.Snapshot()
 	samples = append(samples,
 		collect.Sample{Metric: "watchtower.agent.dropped_batches", Kind: collect.Counter, Value: float64(st.Dropped)},
 		collect.Sample{Metric: "watchtower.agent.rejected_batches", Kind: collect.Counter, Value: float64(a.Sender.Rejected.Load())},
@@ -373,19 +379,35 @@ func (a *Agent) Run(ctx context.Context) error {
 		})
 	}
 
+	// Collection keeps its pace whatever the disk does: each tick's batch goes to a writer, which appends and
+	// syncs it to the buffer. A sync slower than an interval delays the batches behind it, not the samples:
+	// with collection and the sync in one loop, a slow disk made the ticker drop ticks, and those samples were
+	// never taken.
+	appendBatch := a.appendBatch
+	if appendBatch == nil {
+		appendBatch = a.Buffer.Append
+	}
+	queue := make(chan func(uint64) ([]byte, error), writeQueue)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		for build := range queue {
+			if _, err := appendBatch(build); err != nil {
+				a.Logger.Error("buffer", "err", err)
+			}
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
+		}
+	}()
+
 	every := a.Interval
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	tick := 0
 	for {
-		at := time.Now()
-		if _, err := a.Buffer.Append(a.Batch(tick, at)); err != nil {
-			a.Logger.Error("buffer", "err", err)
-		}
-		select {
-		case kick <- struct{}{}:
-		default:
-		}
+		queue <- a.Batch(tick, time.Now())
 		tick++
 		if a.overMemory.Load() && stopErr == nil {
 			a.Logger.Error("stopping: resident size past the limit, for the service manager to restart", "max_rss_bytes", a.MaxRSS)
@@ -399,6 +421,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
+			// Every collected batch is in the buffer before the last send.
+			close(queue)
+			<-written
 			<-done
 			final, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

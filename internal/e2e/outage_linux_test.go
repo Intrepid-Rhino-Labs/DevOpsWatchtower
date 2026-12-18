@@ -115,8 +115,10 @@ func TestAgentRidesOutCollectorKill(t *testing.T) {
 		biggestGap = max(biggestGap, gap)
 	}
 	t.Logf("largest gap between stored batches: %.0f ms (interval %v)", biggestGap, interval)
+	// The counts above show nothing was lost. A gap means ticks were skipped, so samples were never taken:
+	// collection must keep its pace while the buffer writes and syncs, even to a slow disk.
 	if biggestGap > 3*float64(interval.Milliseconds()) {
-		t.Errorf("a gap of %.0f ms means batches were lost", biggestGap)
+		t.Errorf("a gap of %.0f ms means the agent skipped ticks", biggestGap)
 	}
 	t.Logf("agent log:\n%s", logData)
 }
