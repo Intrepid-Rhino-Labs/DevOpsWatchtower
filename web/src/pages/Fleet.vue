@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, inject } from 'vue'
+import { ref, computed, inject, watch } from 'vue'
 import { api } from '../api.js'
 import { nameOf, reportedOf, loadNames } from '../lib/names.js'
 import SourceBeside from '../components/SourceBeside.vue'
@@ -130,7 +130,15 @@ const groups = computed(() => {
     .sort((a, b) => worst(a) - worst(b) || a.name.localeCompare(b.name))
 })
 const worst = (g) => (g.rows.length ? Math.min(...g.rows.map((r) => rank[r.status])) : 3)
-const offlineList = computed(() => offline.value.filter((r) => !onDemand(groupOf(r)) && matches(r)))
+// Newest first, folded until opened (kept per browser), a page at a time. A filter opens it, so a match shows.
+const OFFLINE_PAGE = 10
+const offlineList = computed(() => offline.value.filter((r) => !onDemand(groupOf(r)) && matches(r)).sort((a, b) => b.at_ms - a.at_ms || a.source.localeCompare(b.source)))
+const offlineOpen = stored('watchtower.fleet-offline', false)
+const offlineAt = ref(0)
+const offlinePages = computed(() => Math.max(1, Math.ceil(offlineList.value.length / OFFLINE_PAGE)))
+const offlinePage = computed(() => Math.min(offlineAt.value, offlinePages.value - 1))
+const offlineShown = computed(() => offlineList.value.slice(offlinePage.value * OFFLINE_PAGE, (offlinePage.value + 1) * OFFLINE_PAGE))
+watch(filter, () => { offlineAt.value = 0 })
 
 const tally = computed(() => ({
   up: hosts.value.filter((r) => r.status === 'up').length,
@@ -454,13 +462,14 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
       </div>
     </template>
 
-    <div v-if="offlineList.length" class="card mb-8" data-testid="retired">
-      <div class="card-head">
-        <h2 class="card-title">Offline</h2>
-        <span class="text-xs muted">stopped on purpose or asleep (a goodbye, a terminated EC2 instance, or removed by an admin), so their silence raises no alarm; listed for 7 days</span>
-      </div>
-      <ul class="divide-y divide-[var(--color-border)] text-sm">
-        <li v-for="r in offlineList" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
+    <details v-if="offlineList.length" class="card mb-8" data-testid="retired" :open="offlineOpen || !!filter" @toggle="filter || (offlineOpen = $event.target.open)">
+      <summary class="cursor-pointer px-4 py-2 hover:text-[var(--color-text)]">
+        <h2 class="card-title inline">Offline</h2>
+        <span class="ml-2 text-sm muted tabular-nums" data-testid="retired-count">{{ offlineList.length }}</span>
+        <span class="ml-3 text-xs muted">stopped on purpose or asleep (a goodbye, a terminated EC2 instance, or removed by an admin), so their silence raises no alarm; listed for 7 days</span>
+      </summary>
+      <ul class="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] text-sm">
+        <li v-for="r in offlineShown" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
           <RouterLink :to="`/hosts/${r.source}`" class="link font-medium" :title="r.source">{{ nameOf(r.source) }}</RouterLink>
           <SourceBeside :source="r.source" class="text-xs" />
           <span class="badge">{{ r.group || 'ungrouped' }}</span>
@@ -468,7 +477,12 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
           <span class="ml-auto muted">{{ formatAgo(r.at_ms, data.now_ms) }}</span>
         </li>
       </ul>
-    </div>
+      <nav v-if="offlinePages > 1" class="flex items-center justify-end gap-3 border-t border-[var(--color-border)] px-4 py-2 text-xs" aria-label="Offline pages">
+        <span class="muted tabular-nums" role="status">{{ offlinePage * OFFLINE_PAGE + 1 }}–{{ offlinePage * OFFLINE_PAGE + offlineShown.length }} of {{ offlineList.length }}</span>
+        <button type="button" class="btn btn-sm" :disabled="offlinePage === 0" @click="offlineAt = offlinePage - 1">Newer</button>
+        <button type="button" class="btn btn-sm" :disabled="offlinePage >= offlinePages - 1" @click="offlineAt = offlinePage + 1">Older</button>
+      </nav>
+    </details>
     <EnrollMac v-model:open="enrollingMac" />
   </section>
 </template>
