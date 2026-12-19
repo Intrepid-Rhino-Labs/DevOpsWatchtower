@@ -175,6 +175,9 @@ func runAgent(collector, source, bufferDir, tokenFile, dockerSocket, imds, updat
 		return err
 	}
 	defer buf.Close()
+	for _, d := range buf.Damaged() {
+		logger.Warn("the buffer was damaged", "segment", d)
+	}
 	a := &agent.Agent{
 		Host: collect.NewHost(), Buffer: buf, Interval: interval, BatteryInterval: batteryInterval, SlowEvery: 10, Logger: logger,
 		Sender: &agent.Sender{Buffer: buf, Pusher: client, Source: source, Logger: logger},
@@ -313,6 +316,9 @@ func runTaskAgent(collector, source, bufferDir, tokenFile, metadataURI string, l
 		return err
 	}
 	defer buf.Close()
+	for _, d := range buf.Damaged() {
+		logger.Warn("the buffer was damaged", "segment", d)
+	}
 	a := &agent.Agent{
 		Host: collect.NewHost(), Buffer: buf, Interval: interval, SlowEvery: 10, Logger: logger,
 		Sender: &agent.Sender{Buffer: buf, Pusher: client, Source: source, Logger: logger},
