@@ -322,6 +322,25 @@ CREATE TABLE sso_links (
 	UNIQUE (person_id, issuer)
 );
 `,
+	// 16: what an admin has said about one source: must_stay marks a host that should never stop, so it is
+	// never retired and its going missing is an alarm. And the EC2 instance each host said it is (package
+	// ec2watch), with whether EC2 has ever shown that instance to this collector: only then does an instance
+	// EC2 no longer knows count as terminated.
+	`
+CREATE TABLE source_settings (
+	source TEXT PRIMARY KEY,
+	must_stay INTEGER NOT NULL DEFAULT 0,
+	updated_by TEXT NOT NULL,
+	updated INTEGER NOT NULL
+);
+CREATE TABLE ec2_instances (
+	source TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL,
+	seen INTEGER NOT NULL DEFAULT 0,
+	state TEXT NOT NULL DEFAULT '',
+	updated INTEGER NOT NULL
+);
+`,
 }
 
 // Version is the version Migrate brings a database to.

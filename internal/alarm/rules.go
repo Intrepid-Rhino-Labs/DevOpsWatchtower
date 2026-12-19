@@ -119,8 +119,21 @@ type Rules struct {
 	// host to run an agent on.
 	Imports struct {
 		ECS *ECSImport `yaml:"ecs" json:"ecs,omitempty"`
+		EC2 *EC2Watch  `yaml:"ec2" json:"ec2,omitempty"`
 	} `yaml:"imports" json:"imports"`
 }
+
+// EC2Watch asks EC2, with the collector's own AWS credentials (ec2:DescribeInstances), about each silent
+// host that reported an EC2 instance id, and retires those whose instance is terminated (package ec2watch).
+type EC2Watch struct {
+	// Region holds the instances; empty uses the collector's AWS region.
+	Region string `yaml:"region" json:"region,omitempty"`
+	// Every is how often to ask (default 1m, at least 15s).
+	Every Duration `yaml:"every" json:"every,omitempty"`
+}
+
+// DefaultEC2Every is how often the EC2 watch asks when the rules file does not say.
+const DefaultEC2Every = time.Minute
 
 // ECSImport reads each ECS service's task counts and size from the ECS API and its CPU and memory
 // utilization from CloudWatch, with the collector's own AWS credentials.
@@ -183,6 +196,13 @@ func ParseRules(data []byte) (*Rules, error) {
 			errs = append(errs, fmt.Errorf("imports: ecs: keep_stopped must be positive"))
 		}
 	}
+	if e := r.Imports.EC2; e != nil {
+		if e.Every == 0 {
+			e.Every = Duration(DefaultEC2Every)
+		} else if time.Duration(e.Every) < 15*time.Second {
+			errs = append(errs, fmt.Errorf("imports: ec2: every must be at least 15s"))
+		}
+	}
 	seen := map[string]bool{}
 	for i := range r.Rules {
 		rule := &r.Rules[i]
@@ -191,6 +211,9 @@ func ParseRules(data []byte) (*Rules, error) {
 		}
 		if !nameRE.MatchString(rule.Name) || seen[rule.Name] {
 			bad("needs a unique lower-case name")
+		}
+		if rule.Name == MustStayRule {
+			bad("is the name of the collector's own rule for hosts marked as must stay up")
 		}
 		seen[rule.Name] = true
 		if len(rule.Groups) > 0 && len(rule.ExcludeGroups) > 0 {

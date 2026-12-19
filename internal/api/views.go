@@ -329,6 +329,10 @@ type fleetRow struct {
 	Specs *hostSpecs `json:"specs,omitempty"`
 	// Latest is, for app and probe sources, what they pushed in the last 15 minutes.
 	Latest []latestSeries `json:"latest,omitempty"`
+	// MustStay is set for a source an admin marked as must stay up. Gone is then what would have retired
+	// any other source (its goodbye, or EC2 saying its instance is terminated): it stays listed, down.
+	MustStay bool              `json:"must_stay,omitempty"`
+	Gone     *store.Retirement `json:"gone,omitempty"`
 }
 
 // latestSeries is one pushed series on the fleet page: its last value, or a counter's last rate per
@@ -472,10 +476,14 @@ func (s *Server) fleet(w http.ResponseWriter, r *http.Request) {
 		retired = s.Retired.All()
 	}
 	gone := []retiredRow{}
+	must, err := s.Auth.MustStay()
+	if err != nil {
+		s.logger().Error("must-stay sources", "err", err)
+	}
 
 	var rows []fleetRow
 	for _, src := range s.Store.Sources() {
-		if x, ok := retired[src.Name]; ok {
+		if x, ok := retired[src.Name]; ok && !must[src.Name] {
 			// A computer (a task-mode agent, with a minted token) says goodbye every time its task ends; a
 			// load test would fill the list, and the ECS tasks view already shows how each one ended.
 			if now.Sub(time.UnixMilli(x.At)) <= RetiredShown && groups[src.Name] != auth.ComputersGroup && s.kindOf(src.Name) != "task" {
@@ -486,7 +494,10 @@ func (s *Server) fleet(w http.ResponseWriter, r *http.Request) {
 		if ecsimport.Leftover(src) {
 			continue
 		}
-		row := fleetRow{Source: src.Name, Group: groups[src.Name], LastSeen: src.LastPush, Kind: "host"}
+		row := fleetRow{Source: src.Name, Group: groups[src.Name], LastSeen: src.LastPush, Kind: "host", MustStay: must[src.Name]}
+		if x, ok := retired[src.Name]; ok {
+			row.Gone = &x
+		}
 		switch {
 		case s.kindOf(src.Name) != "":
 			// Known from an earlier look; a source's kind does not change, and with hundreds of short-lived
@@ -574,6 +585,10 @@ func (s *Server) fleet(w http.ResponseWriter, r *http.Request) {
 			if row.Status != "down" {
 				row.Uptime = uptimeNow(uptime[src.Name], now)
 			}
+		}
+		if row.Gone != nil {
+			// It said it was stopping, or its instance is terminated: down now, whatever its last push's age.
+			row.Status, row.Uptime = "down", nil
 		}
 		if row.Kind != "app" || time.UnixMilli(src.LastPush).After(g.start) {
 			s.kinds.Store(src.Name, row.Kind)

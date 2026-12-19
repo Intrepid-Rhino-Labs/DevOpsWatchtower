@@ -45,6 +45,32 @@ test('an admin marks a group on-demand, and its stopped hosts fold into its card
   await viewer.close()
 })
 
+test('an admin marks a host as must stay up, on its page, and the fleet says so', async ({ page, browser }, testInfo) => {
+  await signIn(page, uniqueEmail(testInfo, 'must-stay'))
+  await page.goto('/hosts/web-2')
+  // Every project marks it; none unmarks it, so parallel runs agree. The Go tests cover turning it off.
+  const box = page.getByLabel('Must stay up')
+  if (!(await box.isChecked())) {
+    await box.check()
+    await expect(page.getByTestId('host-said')).toContainText('must stay up')
+  }
+  await expect(page.getByTestId('must-stay')).toBeVisible()
+  // It is reporting, so there is nothing to remove.
+  await expect(page.getByTestId('remove-host')).toHaveCount(0)
+  await noSideScroll(page)
+  await page.goto('/')
+  await expect(page.getByTestId('fleet-row').filter({ hasText: 'web-2' }).getByTestId('must-stay')).toBeVisible()
+  await expect(page.getByTestId('fleet-row').filter({ hasText: 'web-1' }).getByTestId('must-stay')).toHaveCount(0)
+  await noSideScroll(page)
+
+  const viewer = await browser.newPage()
+  await signIn(viewer, uniqueEmail(testInfo, 'must-stay-viewer'), 'viewer')
+  await viewer.goto('/hosts/web-2')
+  await expect(viewer.getByTestId('must-stay')).toBeVisible()
+  await expect(viewer.getByLabel('Must stay up')).toHaveCount(0)
+  await viewer.close()
+})
+
 test('ECS services read from AWS show their tasks, size and use, and have their own page', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'ecs'), 'viewer')
   const worker = page.locator('[data-service="ecs-service:demo-worker"]')

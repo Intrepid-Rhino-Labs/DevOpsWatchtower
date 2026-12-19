@@ -10,8 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/alarm"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/auth"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/events"
+	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/store"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/wire"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/wire/pb"
 )
@@ -206,6 +208,67 @@ func (s *Server) setGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"name": name, "on_demand": *body.OnDemand})
+}
+
+// knownSource finds a source by name among those that have pushed.
+func (s *Server) knownSource(name string) (store.Source, bool) {
+	for _, src := range s.Store.Sources() {
+		if src.Name == name {
+			return src, true
+		}
+	}
+	return store.Source{}, false
+}
+
+// setSource changes one source's settings: {"must_stay": true} for a host that should never stop. It is
+// then never retired, and its going missing is an alarm (alarm.MustStayRule).
+func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		MustStay *bool `json:"must_stay"`
+	}
+	if err := readJSON(r, &body); err != nil || body.MustStay == nil {
+		http.Error(w, `want {"must_stay": true or false}`, http.StatusBadRequest)
+		return
+	}
+	name := r.PathValue("source")
+	if _, ok := s.knownSource(name); !ok || name == alarm.ProbeSource {
+		http.Error(w, "no such source", http.StatusNotFound)
+		return
+	}
+	if err := s.Auth.SetMustStay(person(r).Email, name, *body.MustStay); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"source": name, "must_stay": *body.MustStay})
+}
+
+// removeSource takes a host that is down off the fleet, as if it had said goodbye: for one that stopped
+// for good without one. Its next push brings it back. Never one that is reporting, and never one marked as
+// must stay up.
+func (s *Server) removeSource(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("source")
+	src, ok := s.knownSource(name)
+	if !ok || name == alarm.ProbeSource || s.Retired == nil {
+		http.Error(w, "no such source", http.StatusNotFound)
+		return
+	}
+	if must, err := s.Auth.MustStay(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	} else if must[name] {
+		http.Error(w, name+" is marked as must stay up; unmark it first", http.StatusConflict)
+		return
+	}
+	if s.now().Sub(time.UnixMilli(src.LastPush)) <= LateWithin {
+		http.Error(w, name+" is still reporting; only a host that is down can be removed", http.StatusConflict)
+		return
+	}
+	if err := s.Retired.Retire(name, store.RetiredRemoved, s.now()); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.Auth.Audit(person(r).Email, "source removed", name+" taken off the fleet while down")
+	writeJSON(w, map[string]any{"source": name, "reason": store.RetiredRemoved})
 }
 
 // addEvent takes an annotation from a source's token or from a signed-in admin.
