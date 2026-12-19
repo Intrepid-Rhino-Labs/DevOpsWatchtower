@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/admin/groups/{name}", s.signedIn(true, s.setGroup))
 	mux.HandleFunc("PUT /api/v1/admin/sources/{source}", s.signedIn(true, s.setSource))
 	mux.HandleFunc("POST /api/v1/admin/sources/{source}/remove", s.signedIn(true, s.removeSource))
+	mux.HandleFunc("POST /api/v1/sources/{source}/retire", s.retireSource)
 	mux.HandleFunc("POST /api/v1/admin/silences", s.signedIn(true, s.newSilence))
 	mux.HandleFunc("POST /api/v1/admin/silences/{id}/end", s.signedIn(true, s.endSilence))
 	mux.HandleFunc("GET /api/v1/live/{source}", s.signedIn(false, s.liveStream))

@@ -14,6 +14,9 @@
 //	                                      a token that may only read: the fleet's sources and their status
 //	                                      (the default), deployment windows, of these targets only, history
 //	                                      and alarms, of these groups' sources only
+//	watchtower admin retire <source> [--reason replaced|removed] [--force]
+//	                                      take a host that stopped for good without a goodbye off the fleet,
+//	                                      through the running collector at --origin
 package main
 
 import (
@@ -234,7 +237,7 @@ func admin(c config, args []string) error {
 		return nil
 	}
 	if len(args) < 2 && (len(args) == 0 || args[0] != "deploy-hooks") {
-		return errors.New("usage: watchtower admin [--data DIR --origin URL --org ID] invite <email> [admin|viewer] | enrollment-code <group> | group-key <group> [ttl] | minter <name> | app-token <name> | deploy-token <name> | deploy-hook <target> --url URL [--timeout 30s] [--on-timeout proceed|hold] [--allow-http] | deploy-hooks [target] | deploy-hook-delete <id> | read-token <name> [--scopes sources,deployments,history,alarms] [--targets t1,t2] [--groups g1,g2] | orgs")
+		return errors.New("usage: watchtower admin [--data DIR --origin URL --org ID] invite <email> [admin|viewer] | enrollment-code <group> | group-key <group> [ttl] | minter <name> | app-token <name> | deploy-token <name> | deploy-hook <target> --url URL [--timeout 30s] [--on-timeout proceed|hold] [--allow-http] | deploy-hooks [target] | deploy-hook-delete <id> | read-token <name> [--scopes sources,deployments,history,alarms] [--targets t1,t2] [--groups g1,g2] | retire <source> [--reason replaced|removed] [--force] | orgs")
 	}
 	svc, err := c.authService()
 	if err != nil {
@@ -316,6 +319,21 @@ func admin(c config, args []string) error {
 			return err
 		}
 		fmt.Println(token)
+	case "retire":
+		fs := flag.NewFlagSet("retire", flag.ContinueOnError)
+		reason := fs.String("reason", store.RetiredReplaced, "why it is gone: replaced or removed")
+		force := fs.Bool("force", false, "retire it even if it reported in the last 5 minutes, as a host stopped a moment ago did")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if fs.NArg() > 0 {
+			return fmt.Errorf("retire: unexpected %q", fs.Arg(0))
+		}
+		out, err := retire(svc, args[1], *reason, *force)
+		if err != nil {
+			return err
+		}
+		fmt.Println(out)
 	case "deploy-hook":
 		fs := flag.NewFlagSet("deploy-hook", flag.ContinueOnError)
 		hookURL := fs.String("url", "", "the URL to call, https")
