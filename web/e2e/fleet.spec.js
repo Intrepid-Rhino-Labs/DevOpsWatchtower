@@ -33,7 +33,8 @@ test('an admin marks a group on-demand, and its stopped hosts fold into its card
   await expect(page.getByTestId('retired').getByTestId('retired-row').filter({ hasText: 'runner-2' })).toHaveCount(0)
   await runners.getByTestId('stopped').locator('summary').click()
   await expect(runners.getByTestId('retired-row').filter({ hasText: 'runner-2' })).toContainText('offline')
-  // A host stopped outside an on-demand group stays in the Offline list.
+  // A host stopped outside an on-demand group stays in the Offline list, folded until it is opened.
+  await page.getByTestId('retired').locator('summary').click()
   await expect(page.getByTestId('retired').getByTestId('retired-row').filter({ hasText: 'check-2' })).toBeVisible()
   await noSideScroll(page)
 
@@ -254,4 +255,38 @@ test('a host with an older agent is listed, and an admin asks it to update', asy
   await page.getByTestId('fleet-row').filter({ hasText: 'web-2' }).getByRole('link', { name: 'web-2' }).first().click()
   await expect(page.getByText('agent v0.98.0')).toBeVisible()
   await noSideScroll(page)
+})
+
+test('the Offline list is folded, pages newest first, and a filter opens it', async ({ page }, testInfo) => {
+  // 23 stopped hosts beside the dev server's own, old-0 the newest.
+  await page.route('**/api/v1/fleet*', async (route) => {
+    const r = await route.fetch()
+    const body = await r.json()
+    body.retired = Array.from({ length: 23 }, (_, i) => ({ source: `old-${i}`, group: 'hosts', reason: 'shutdown', at_ms: body.now_ms - (i + 1) * 60000 })).reverse()
+    await route.fulfill({ response: r, json: body })
+  })
+  await signIn(page, uniqueEmail(testInfo, 'offline'), 'viewer')
+  const offline = page.getByTestId('retired')
+  const rows = offline.getByTestId('retired-row')
+  await expect(offline.getByTestId('retired-count')).toHaveText('23', { timeout: 20000 })
+  await expect(rows.first()).toBeHidden()
+  await offline.locator('summary').click()
+  await expect(rows).toHaveCount(10)
+  await expect(rows.first()).toContainText('old-0')
+  const pages = offline.getByRole('navigation', { name: 'Offline pages' })
+  await expect(pages).toContainText('1–10 of 23')
+  await expect(pages.getByRole('button', { name: 'Newer' })).toBeDisabled()
+  await pages.getByRole('button', { name: 'Older' }).click()
+  await pages.getByRole('button', { name: 'Older' }).click()
+  await expect(rows).toHaveCount(3)
+  await expect(pages.getByRole('button', { name: 'Older' })).toBeDisabled()
+  await noSideScroll(page)
+  // Folded again, and kept so on the next visit; a filter that finds one opens it.
+  await offline.locator('summary').click()
+  await page.reload()
+  await expect(offline.getByTestId('retired-count')).toHaveText('23', { timeout: 20000 })
+  await expect(rows.first()).toBeHidden()
+  await page.getByPlaceholder(/filter/i).first().fill('old-17')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toBeVisible()
 })
