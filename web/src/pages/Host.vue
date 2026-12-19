@@ -44,6 +44,37 @@ const updatedAt = ref(0)
 let seq = 0
 
 const src = computed(() => encodeURIComponent(props.source))
+
+// What an admin says about this one host. Must stay up: it should never stop, so it is never taken off the
+// fleet (by its own goodbye, or by EC2 saying its instance is terminated) and its going missing is an
+// alarm. Remove: take a host that is down off the fleet, for one that stopped for good without a goodbye.
+const said = ref('')
+const removing = ref(false)
+const whyGone = (g) => (g.reason === 'terminated' ? 'EC2 says its instance is terminated' : g.reason === 'removed' ? 'taken off the fleet' : `it said it is stopping (${g.reason})`)
+async function setMustStay(on) {
+  said.value = ''
+  try {
+    await api(`/api/v1/admin/sources/${src.value}`, { method: 'PUT', body: { must_stay: on } })
+    said.value = on
+      ? `${nameOf(props.source)} must stay up: it is never taken off the fleet, and an alarm fires if it stops, is terminated or goes silent for 2 minutes.`
+      : `${nameOf(props.source)} may stop again: a goodbye or a terminated instance takes it off the fleet with no alarm.`
+    await poll.refresh()
+  } catch (e) {
+    said.value = e.message
+  }
+}
+async function remove() {
+  said.value = ''
+  try {
+    await api(`/api/v1/admin/sources/${src.value}/remove`, { method: 'POST' })
+    said.value = `${nameOf(props.source)} is off the fleet. If it reports again, it comes back.`
+    await poll.refresh()
+  } catch (e) {
+    said.value = e.message
+  } finally {
+    removing.value = false
+  }
+}
 // span gives a window to the API in whole seconds: the end rounded up, so something that began in the
 // last second is in it, and the length kept exact, so 6 hours stays within raw samples.
 function span(start, end) {
@@ -220,10 +251,25 @@ const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'r
           <span v-if="specLine" class="font-medium text-[var(--color-text-2)]" data-testid="specs">{{ specLine }}</span>
           <span v-if="row?.last_seen_ms">seen {{ formatAgo(row.last_seen_ms, nowMs) }}</span>
           <span v-if="row?.reason && row.reason !== 'sleep'">offline: {{ row.reason }}</span>
+          <span v-if="row?.must_stay" class="badge" data-testid="must-stay" title="It should never stop: an alarm fires if it stops, is terminated or goes silent">must stay up</span>
+          <span v-if="row?.gone" class="font-medium text-[var(--color-critical-text)]" data-testid="gone">missing: {{ whyGone(row.gone) }}</span>
           <span v-if="hidden[source]" data-testid="hidden-name">this server reports a name that {{ hidden[source] }} already goes by, so it isn't shown</span>
         </span>
       </template>
       <template #actions>
+        <template v-if="isAdmin && row && !row.reason && row.kind === 'host'">
+          <label class="inline-flex cursor-pointer items-center gap-2 text-sm" title="A host that should never stop. It is never taken off the fleet, and an alarm fires if it stops, is terminated or goes silent for 2 minutes.">
+            <input type="checkbox" class="h-4 w-4 accent-[var(--color-accent-fill)]" data-testid="must-stay-toggle" :checked="!!row.must_stay" @change="setMustStay($event.target.checked)" />
+            Must stay up
+          </label>
+          <template v-if="row.status === 'down' && !row.must_stay">
+            <button v-if="!removing" class="btn" data-testid="remove-host" title="Take this host off the fleet: it stopped for good. If it reports again, it comes back." @click="removing = true">Remove from fleet</button>
+            <template v-else>
+              <button class="btn btn-danger" data-testid="remove-host-confirm" @click="remove">Remove {{ nameOf(source) }}</button>
+              <button class="btn" @click="removing = false">Cancel</button>
+            </template>
+          </template>
+        </template>
         <RouterLink v-if="isHost" :to="`/hosts/${source}/live`" class="btn"><Icon name="live" />Live<span class="text-xs muted">1 s</span></RouterLink>
       </template>
     </PageHeader>
@@ -246,6 +292,7 @@ const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'r
     </div>
 
     <p v-if="error" class="notice notice-error mb-4" role="alert"><Icon name="warn" />{{ error }}</p>
+    <p v-if="said" class="notice mb-4" role="status" data-testid="host-said">{{ said }}</p>
 
     <div v-if="runningDeploys.length" class="notice mb-4">
       <Icon name="deploy" />

@@ -92,6 +92,9 @@ type Engine struct {
 	People func() (map[string]auth.Mail, error)
 	// Retired lists the sources that said goodbye, which absence rules skip; nil means none.
 	Retired func() map[string]store.Retirement
+	// MustStay lists the sources an admin marked as must stay up; nil means none. Such a source is never
+	// treated as retired: MustStayRule watches it, and the rules file's absence rules leave it to that rule.
+	MustStay func() (map[string]bool, error)
 	// Ignore, when set, names sources absence rules pass by, such as series an import left under an old name.
 	Ignore func(store.Source) bool
 	// Hold says whether a running deployment covers a source, and which one. The email of an alarm on a
@@ -104,6 +107,25 @@ type Engine struct {
 func (e *Engine) Init() error {
 	_, err := e.DB.Exec(schema)
 	return err
+}
+
+// MustStayRule is the engine's own rule, in no rules file: a source marked as must stay up is missing. It
+// fires at once when the source says goodbye or EC2 says its instance is terminated, and after
+// MustStayAfter of silence otherwise.
+const MustStayRule = "must-stay-missing"
+
+// MustStayAfter is how long a must-stay source may be silent before MustStayRule fires.
+const MustStayAfter = 2 * time.Minute
+
+func (e *Engine) mustStay() map[string]bool {
+	if e.MustStay == nil {
+		return nil
+	}
+	m, err := e.MustStay()
+	if err != nil {
+		e.Logger.Error("must-stay sources", "err", err)
+	}
+	return m
 }
 
 // observation is one rule's condition for one key at one evaluation.
@@ -245,15 +267,27 @@ func (e *Engine) observe(ctx context.Context, r Rule, now time.Time) ([]observat
 		if e.Retired != nil {
 			retired = e.Retired()
 		}
+		must := e.mustStay()
 		for _, src := range e.Store.Sources() {
 			if src.Name == ProbeSource || !inGroups(src.Name) || (e.Ignore != nil && e.Ignore(src)) {
+				continue
+			}
+			silent := now.Sub(time.UnixMilli(src.LastPush))
+			if r.Name == MustStayRule {
+				// A goodbye or a terminated instance is missing at once: there is nothing to wait for.
+				if _, gone := retired[src.Name]; must[src.Name] {
+					out = append(out, observation{key: "source=" + src.Name, source: src.Name,
+						breach: gone || silent > time.Duration(r.After), value: silent.Seconds()})
+				}
+				continue
+			}
+			if must[src.Name] {
 				continue
 			}
 			if _, ok := retired[src.Name]; ok {
 				out = append(out, observation{key: "source=" + src.Name, source: src.Name, retired: true, value: math.NaN()})
 				continue
 			}
-			silent := now.Sub(time.UnixMilli(src.LastPush))
 			out = append(out, observation{key: "source=" + src.Name, source: src.Name,
 				breach: silent > time.Duration(r.After), value: silent.Seconds()})
 		}
@@ -312,7 +346,12 @@ func (e *Engine) Evaluate(ctx context.Context) error {
 	now := e.Now()
 	var notices []notice
 	var errs []error
-	for _, r := range e.Rules.Rules {
+	rules := e.Rules.Rules
+	if e.MustStay != nil {
+		// Always, even with no source marked: unmarking one ends its alarm on the next pass.
+		rules = append(slices.Clone(rules), Rule{Name: MustStayRule, Kind: Absence, After: Duration(MustStayAfter)})
+	}
+	for _, r := range rules {
 		obs, err := e.observe(ctx, r, now)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("rule %s: %w", r.Name, err))
@@ -492,6 +531,9 @@ func (e *Engine) send(notices []notice, now time.Time) error {
 				fmt.Fprintf(&body, "  value %.4g", n.value)
 			}
 			body.WriteString("\n")
+			if n.rule == MustStayRule && n.what != StateResolved {
+				body.WriteString("  " + e.missingWhy(n.source) + "\n")
+			}
 		}
 		var parts []string
 		for _, w := range []string{StateFiring, "still firing", StateResolved} {
@@ -696,6 +738,22 @@ func (e *Engine) Announce(rule, key, source, text string) error {
 	}
 	body := fmt.Sprintf("FIRING  %s  %s\n%s\n\nSent %s\n", rule, key, text, now.UTC().Format(time.RFC1123))
 	return e.mailTo(MailAlarms, fmt.Sprintf("[DevOpsWatchtower] %s: 1 firing", source), body)
+}
+
+// missingWhy says, for a must-stay source that is missing, what is known of why.
+func (e *Engine) missingWhy(source string) string {
+	if e.Retired != nil {
+		if x, ok := e.Retired()[source]; ok {
+			switch x.Reason {
+			case store.RetiredTerminated:
+				return "This host is marked as must stay up, and EC2 says its instance is terminated."
+			case store.RetiredRemoved:
+				return "This host is marked as must stay up, and was taken off the fleet while it was down."
+			}
+			return "This host is marked as must stay up, and said it is stopping (" + x.Reason + ")."
+		}
+	}
+	return "This host is marked as must stay up, and has gone silent."
 }
 
 func (e *Engine) sourceDead(source string) bool {

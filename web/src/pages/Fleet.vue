@@ -291,6 +291,8 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
               class="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1 max-md:border-b max-md:border-[var(--color-border)] max-md:px-4 max-md:py-2.5 max-md:[&>td]:border-0 max-md:[&>td]:p-0">
               <td class="font-medium max-md:grow max-md:basis-[55%]">
                 <RouterLink :to="`/hosts/${row.source}`" class="link" :title="row.source">{{ nameOf(row.source) }}</RouterLink>
+                <span v-if="row.must_stay" class="badge ml-2 align-middle" data-testid="must-stay" title="It should never stop: an alarm fires if it stops, is terminated or goes silent">must stay up</span>
+                <div v-if="row.gone" class="mt-0.5 text-[11px] font-medium text-[var(--color-critical-text)]" data-testid="gone">{{ row.gone.reason === 'terminated' ? 'EC2 says its instance is terminated' : `said it is stopping (${row.gone.reason})` }}</div>
                 <div v-if="reportedOf(row.source)" class="mt-0.5 text-[11px]"><SourceBeside :source="row.source" /></div>
                 <div v-if="sizeLine(row)" class="mt-0.5 text-[11px] font-normal muted" data-testid="size">{{ sizeLine(row) }}</div>
               </td>
@@ -455,7 +457,7 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
     <div v-if="offlineList.length" class="card mb-8" data-testid="retired">
       <div class="card-head">
         <h2 class="card-title">Offline</h2>
-        <span class="text-xs muted">stopped on purpose or asleep, with a goodbye, so their silence raises no alarm; listed for 7 days</span>
+        <span class="text-xs muted">stopped on purpose or asleep (a goodbye, a terminated EC2 instance, or removed by an admin), so their silence raises no alarm; listed for 7 days</span>
       </div>
       <ul class="divide-y divide-[var(--color-border)] text-sm">
         <li v-for="r in offlineList" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">

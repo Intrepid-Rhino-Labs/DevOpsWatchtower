@@ -24,6 +24,7 @@ import (
 	"fmt"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatch"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"log/slog"
 	"net"
@@ -41,6 +42,7 @@ import (
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/auth"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/brand"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/deploy"
+	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/ec2watch"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/ecsimport"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/mail"
 	"github.com/Intrepid-Rhino-Labs/DevOpsWatchtower/internal/rollup"
@@ -483,6 +485,26 @@ func run(logger *slog.Logger, c config) error {
 		}
 		logger.Info("ecs import", "region", im.region, "every", time.Duration(imp.Every), "clusters", imp.Clusters, "tasks", imp.Tasks)
 		go im.Run(ctx)
+	}
+	if imp := rules.Imports.EC2; imp != nil {
+		home := reg.Home()
+		if home == nil {
+			return errors.New("ec2 watch: the home organization is not running")
+		}
+		opts := []func(*awsconfig.LoadOptions) error{awsconfig.WithEC2IMDSRegion()}
+		if imp.Region != "" {
+			opts = []func(*awsconfig.LoadOptions) error{awsconfig.WithRegion(imp.Region)}
+		}
+		cfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
+		if err != nil {
+			return fmt.Errorf("ec2 watch: %w", err)
+		}
+		if cfg.Region == "" {
+			return errors.New("ec2 watch: no AWS region: set imports.ec2.region in the rules file")
+		}
+		w := &ec2watch.Watcher{DB: home.DB, Store: home.Store, Retired: home.Retired, EC2: ec2.NewFromConfig(cfg), Every: time.Duration(imp.Every), Logger: logger}
+		logger.Info("ec2 watch", "region", cfg.Region, "every", time.Duration(imp.Every))
+		go w.Run(ctx)
 	}
 	errc := make(chan error, 1)
 	go func() {

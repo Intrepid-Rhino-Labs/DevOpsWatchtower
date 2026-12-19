@@ -310,7 +310,7 @@ func (r *Registry) build(t *Tenant) error {
 	if t.ID != 1 {
 		orgName, _ = t.Auth.OrgName(t.ID)
 	}
-	t.Engine = &alarm.Engine{OrgName: orgName, Retired: t.Retired.All, Ignore: ecsimport.Leftover, DB: t.DB, Store: t.Store, Rules: t.Rules, Mail: r.Mail,
+	t.Engine = &alarm.Engine{OrgName: orgName, Retired: t.Retired.All, MustStay: t.Auth.MustStay, Ignore: ecsimport.Leftover, DB: t.DB, Store: t.Store, Rules: t.Rules, Mail: r.Mail,
 		Groups: t.Auth.SourceGroups, ReportedName: t.Names.Of, People: t.Auth.EveryonesMail, Audit: t.Auth.Audit, Now: r.now, Logger: r.logger().With("org", t.ID)}
 	if err := t.Engine.Init(); err != nil {
 		return err

@@ -14,6 +14,14 @@ type Retirement struct {
 	Reason string `json:"reason"`
 }
 
+// Reasons a source is retired for that are not its own goodbye (package wire has those).
+const (
+	// RetiredTerminated is EC2 saying the host's instance is terminated (package ec2watch).
+	RetiredTerminated = "terminated"
+	// RetiredRemoved is an admin taking a host that is down off the fleet.
+	RetiredRemoved = "removed"
+)
+
 // Retired keeps the retired_sources table, with a copy in memory so the push path reads no database.
 type Retired struct {
 	db    *sql.DB

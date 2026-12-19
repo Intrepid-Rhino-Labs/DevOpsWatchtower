@@ -117,6 +117,18 @@ when a spot interruption notice appears (it polls instance metadata every 5 seco
 off). The collector retires the source, so its absence alarm does not fire, and its next push brings it
 back.
 
+A goodbye is one try as the machine goes down, so it can be missed. With `imports: {ec2: {}}` in the rules
+file (`region` and `every`, default 1m, are optional), the collector also asks EC2 about each silent host
+that reported an EC2 instance id, with its own AWS credentials (`ec2:DescribeInstances`), and retires those
+whose instance is terminated or shutting down. An instance EC2 no longer knows counts as terminated only if
+EC2 showed it to this collector while it ran, so a host in another account or region is never retired this
+way. An admin can also take a host that is down off the fleet from its page (Remove from fleet).
+
+A host that should never stop is marked **Must stay up** on its page (an admin's choice, per host). It is
+never retired: its goodbye, or EC2 saying its instance is terminated, fires the collector's own alarm
+`must-stay-missing` at once, and so does 2 minutes of silence. The rules file's absence rules leave such a
+host to that alarm, which emails like any other, can be silenced, and resolves when the host reports again.
+
 Deploy tools open a deployment window, during which alarm email for its scope is held and sent together
 when the window ends. Make a deploy token with `watchtower admin deploy-token <name>` or in Settings:
 
