@@ -2,6 +2,8 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import EmptyState from './EmptyState.vue'
 import SecretReveal from './SecretReveal.vue'
 import Modal from './Modal.vue'
@@ -93,10 +95,12 @@ onMounted(() => run(load))
 
 const shown = computed(() => {
   const needle = q.value.trim().toLowerCase()
+  // Newest first, so one just made is on the first page.
   return (tokens.value ?? []).filter((t) =>
     (showRevoked.value || !t.revoked) &&
     (!kindFilter.value || kindOf(t) === kindFilter.value) &&
     (!needle || [t.id, t.source, groupOf(t), kindOf(t)].some((x) => String(x ?? '').toLowerCase().includes(needle))))
+    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
 })
 const revokedCount = computed(() => (tokens.value ?? []).filter((t) => t.revoked).length)
 
@@ -161,10 +165,9 @@ const revoke = () => run(async () => {
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="key" class="muted" />
-        <h3 class="card-title">Machine tokens</h3>
+    <Section id="settings:tokens:machine-tokens" title="Machine tokens" :reveal="!!q.trim()" :level="3">
+      <template #lead><Icon name="key" class="muted" /></template>
+      <template #head>
         <span v-if="tokens" class="text-xs muted">{{ tokens.length - revokedCount }} active</span>
         <div class="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
           <input v-model="q" type="search" class="input h-8 min-w-0 flex-1 sm:w-48 sm:flex-none" placeholder="Filter tokens" aria-label="Filter tokens" />
@@ -175,13 +178,14 @@ const revoke = () => run(async () => {
           <label class="inline-flex items-center gap-2 text-xs muted"><input v-model="showRevoked" type="checkbox" class="accent-[var(--color-accent-fill)]" />Revoked ({{ revokedCount }})</label>
           <button class="btn btn-primary btn-sm" @click="openNew"><Icon name="plus" />New token</button>
         </div>
-      </div>
+      </template>
       <EmptyState v-if="tokens && !shown.length" icon="key" title="No tokens match." :text="tokens.length ? 'Change the filters, or show revoked tokens.' : 'Enroll a host, or make one with New token.'" />
-      <div v-else class="overflow-x-auto" data-testid="tokens">
+      <Paged v-else v-slot="{ items }" :items="shown" :size="20" label="tokens" :reset="`${q}|${kindFilter}|${showRevoked}`">
+      <div class="overflow-x-auto" data-testid="tokens">
         <table class="tbl">
           <thead><tr><th>Name</th><th>Kind</th><th>Group</th><th>Token</th><th>Created</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            <tr v-for="t in shown" :key="t.id" :data-token="t.source" :class="t.revoked ? 'opacity-60' : ''">
+            <tr v-for="t in items" :key="t.id" :data-token="t.source" :class="t.revoked ? 'opacity-60' : ''">
               <td class="max-w-[14rem] truncate font-medium" :title="t.source">{{ t.source }}</td>
               <td><span class="badge">{{ kindOf(t) }}</span></td>
               <td class="muted">{{ groupOf(t) }}</td>
@@ -193,7 +197,8 @@ const revoke = () => run(async () => {
           </tbody>
         </table>
       </div>
-    </section>
+      </Paged>
+    </Section>
 
     <Modal v-model:open="making" title="New token" wide>
       <div class="space-y-3">

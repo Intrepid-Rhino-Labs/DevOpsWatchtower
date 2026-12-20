@@ -2,6 +2,8 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import EmptyState from './EmptyState.vue'
 import SecretReveal from './SecretReveal.vue'
 import SettingsConfirm from './SettingsConfirm.vue'
@@ -113,24 +115,24 @@ const placeholder = computed(() => (isPrivate.value ? 'https://app.example.com/h
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="deploy" class="muted" />
-        <h3 class="card-title">Deploy hooks</h3>
+    <Section id="settings:hooks:deploy-hooks" title="Deploy hooks" :level="3">
+      <template #lead><Icon name="deploy" class="muted" /></template>
+      <template #head>
         <span v-if="hooks" class="text-xs muted">{{ hooks.length }}</span>
         <button class="btn btn-primary btn-sm ml-auto" @click="openNew"><Icon name="plus" />New hook</button>
-      </div>
+      </template>
       <p class="border-b border-[var(--color-border)] px-4 py-3 text-sm muted">
         When a deploy tool opens a window for a hook's target, DevOpsWatchtower posts <span class="font-mono">deployment.starting</span> to its URL, signed with the hook's secret,
         and the window is ready once the service answers 2xx or the timeout passes. The deploy tool waits for ready before it restarts anything.
         The service also hears <span class="font-mono">deployment.live</span> and <span class="font-mono">deployment.ended</span>.
       </p>
       <EmptyState v-if="hooks && !hooks.length" icon="deploy" title="No hooks yet." text="Add one with New hook for each service that should hear before its target is deployed." />
-      <div v-else class="overflow-x-auto" data-testid="hooks">
+      <Paged v-else v-slot="{ items }" :items="hooks ?? []" :size="20" label="hooks">
+      <div class="overflow-x-auto" data-testid="hooks">
         <table class="tbl">
           <thead><tr><th>Target</th><th>URL</th><th class="r">Timeout</th><th>If not answered</th><th>Added</th><th></th></tr></thead>
           <tbody>
-            <tr v-for="h in hooks ?? []" :key="h.id" :data-hook="h.id">
+            <tr v-for="h in items" :key="h.id" :data-hook="h.id">
               <td class="font-medium">{{ h.target }}</td>
               <td class="max-w-[22rem] truncate font-mono text-xs" :title="h.url">{{ h.url }}</td>
               <td class="r num">{{ h.timeout_seconds }} s</td>
@@ -144,7 +146,8 @@ const placeholder = computed(() => (isPrivate.value ? 'https://app.example.com/h
           </tbody>
         </table>
       </div>
-    </section>
+      </Paged>
+    </Section>
 
     <Modal v-model:open="adding" title="New hook">
       <form id="new-hook" class="space-y-3" @submit.prevent="add">
