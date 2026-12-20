@@ -97,6 +97,7 @@ type Buffer struct {
 	acked    uint64
 	dropped  uint64
 	total    int64
+	damaged  []string
 
 	savedAck   uint64
 	savedAckAt time.Time
@@ -116,7 +117,9 @@ const ackFile = "acked"
 const ackSaveEvery = time.Second
 
 // Open loads the buffer in dir, creating it if needed. A record cut short by a crash at the end of the
-// newest segment is cut off; damage anywhere else is an error.
+// newest segment is cut off. An older segment is cut off where it is damaged too, and the batches that
+// followed in it count as dropped: losing them is better than an agent that cannot start, and so reports
+// nothing at all. Damaged says what was lost.
 func Open(dir string, opts Options) (*Buffer, error) {
 	if opts.MaxBytes < 2*opts.SegmentBytes || opts.SegmentBytes <= 0 {
 		return nil, fmt.Errorf("buffer: MaxBytes (%d) must be at least twice SegmentBytes (%d)", opts.MaxBytes, opts.SegmentBytes)
@@ -188,9 +191,21 @@ func Open(dir string, opts Options) (*Buffer, error) {
 			b.savedAck = b.acked
 		}
 	}
+	// Seqs run on from one segment to the next, so any missing between two were lost to damage. Those the
+	// collector already has are no loss.
+	for i, s := range b.segments[1:] {
+		before := b.segments[i]
+		if from, to := max(before.lastSeq(), b.acked)+1, s.firstSeq-1; from <= to {
+			b.dropped += to - from + 1
+			b.damaged = append(b.damaged, fmt.Sprintf("%s: batches %d to %d are lost", before.path, from, to))
+		}
+	}
 	b.publish()
 	return b, nil
 }
+
+// Damaged names each segment Open found damaged and the batches lost with it, for the agent to log.
+func (b *Buffer) Damaged() []string { return b.damaged }
 
 func (b *Buffer) saveAck(now time.Time, force bool) error {
 	if b.acked == b.savedAck || (!force && now.Sub(b.savedAckAt) < ackSaveEvery) {
@@ -255,15 +270,13 @@ func (b *Buffer) scan(s *segment, newest bool) error {
 			break
 		}
 		if err != nil || rec.Seq != expect {
-			if newest {
-				// A crash mid-append leaves a partial record at the end of the newest segment.
+			// A crash mid-append leaves a partial record at the end of the newest segment; a power cut or a bad
+			// disk can damage an older one. A read that failed for another reason may work next time.
+			if newest || err == nil || errors.Is(err, errCorrupt) {
 				if terr := os.Truncate(s.path, offset); terr != nil {
 					return terr
 				}
 				break
-			}
-			if err == nil {
-				err = fmt.Errorf("seq %d, want %d", rec.Seq, expect)
 			}
 			return fmt.Errorf("buffer: %s at offset %d: %w", s.path, offset, err)
 		}

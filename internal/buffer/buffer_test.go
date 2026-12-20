@@ -200,7 +200,72 @@ func TestTornTailIsCutOff(t *testing.T) {
 	checkRun(t, seqs(t, b, 100), 1, 6)
 }
 
-func TestCorruptionBeforeTheTailIsAnError(t *testing.T) {
+// Damage in an older segment must not stop the agent: on 2026-12-19 one damaged file kept a host's agent
+// restarting every 5 seconds, and the host out of Watchtower, until the file was moved by hand.
+func TestDamageInAnOlderSegmentLosesOnlyWhatFollowsItThere(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		damage func(t *testing.T, s *segment)
+		kept   int // of the first segment's batches
+	}{
+		{"a flipped byte in the first batch", func(t *testing.T, s *segment) { flip(t, s.path, headerSize+3) }, 0},
+		{"a flipped byte in the fourth batch", func(t *testing.T, s *segment) { flip(t, s.path, s.records[3].offset+headerSize+3) }, 3},
+		{"zeros from the fourth batch on", func(t *testing.T, s *segment) {
+			if err := os.Truncate(s.path, s.records[3].offset); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(s.path, s.size); err != nil {
+				t.Fatal(err)
+			}
+		}, 3},
+		{"cut short at a batch's end", func(t *testing.T, s *segment) {
+			if err := os.Truncate(s.path, s.records[3].offset); err != nil {
+				t.Fatal(err)
+			}
+		}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			c := &clock{time.Unix(1_800_000_000, 0)}
+			b, err := Open(dir, testOptions(c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			const n = 100
+			appendN(t, b, n)
+			b.Close()
+			second := b.segments[1].firstSeq
+			lost := second - 1 - uint64(tc.kept)
+			tc.damage(t, b.segments[0])
+
+			b, err = Open(dir, testOptions(c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := seqs(t, b, n)
+			checkRun(t, got[:tc.kept], 1, uint64(tc.kept))
+			checkRun(t, got[tc.kept:], second, n)
+			if st := b.Stats(); st.Dropped != lost || st.Pending != n-lost {
+				t.Errorf("dropped %d and pending %d, want %d and %d", st.Dropped, st.Pending, lost, n-lost)
+			}
+			if d := b.Damaged(); len(d) != 1 || !strings.Contains(d[0], filepath.Base(b.segments[0].path)) {
+				t.Errorf("damaged = %q", d)
+			}
+			if seq, err := b.Append(payload()); err != nil || seq != n+1 {
+				t.Fatalf("append: seq %d, %v", seq, err)
+			}
+			if err := b.Ack(n + 1); err != nil {
+				t.Fatal(err)
+			}
+			if st := b.Stats(); st.Pending != 0 || st.Segments != 1 {
+				t.Errorf("after the ack: %+v", st)
+			}
+			b.Close()
+		})
+	}
+}
+
+func TestDamageInWhatTheCollectorHasIsNotCountedAsDropped(t *testing.T) {
 	dir := t.TempDir()
 	c := &clock{time.Unix(1_800_000_000, 0)}
 	b, err := Open(dir, testOptions(c))
@@ -208,13 +273,32 @@ func TestCorruptionBeforeTheTailIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendN(t, b, 100)
+	acked := b.segments[0].lastSeq() - 2
+	if err := b.Ack(acked); err != nil {
+		t.Fatal(err)
+	}
 	b.Close()
-	first := b.segments[0].path
-	data, _ := os.ReadFile(first)
-	data[headerSize+3] ^= 0xff
-	os.WriteFile(first, data, 0o600)
-	if _, err := Open(dir, testOptions(c)); err == nil {
-		t.Fatal("opened a buffer with a corrupt closed segment")
+	flip(t, b.segments[0].path, headerSize+3)
+
+	b, err = Open(dir, testOptions(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if st := b.Stats(); st.Dropped != 2 || st.Pending != 100-acked-2 {
+		t.Errorf("dropped %d and pending %d, want 2 and %d", st.Dropped, st.Pending, 100-acked-2)
+	}
+}
+
+func flip(t *testing.T, path string, offset int64) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data[offset] ^= 0xff
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
