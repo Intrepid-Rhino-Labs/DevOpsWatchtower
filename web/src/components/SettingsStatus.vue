@@ -3,6 +3,8 @@ import { ref, computed, onMounted, inject } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import StatusDot from './StatusDot.vue'
 import SettingsConfirm from './SettingsConfirm.vue'
 import { impactWords, fmtTime } from '../lib/statuspage.js'
@@ -170,12 +172,11 @@ const removeSubscriber = (s) => run(async () => {
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="external" class="muted" />
-        <h3 class="card-title">The page</h3>
+    <Section id="settings:status:the-page" title="The page" :level="3">
+      <template #lead><Icon name="external" class="muted" /></template>
+      <template #head>
         <a v-if="data.page.enabled" :href="data.url" target="_blank" rel="noopener" class="link ml-auto text-sm" data-testid="status-link">Open it</a>
-      </div>
+      </template>
       <form class="grid gap-3 px-4 py-3 sm:grid-cols-2" @submit.prevent="savePage">
         <label class="field">Title
           <input v-model="page.title" required maxlength="100" class="input" aria-label="Status page title" />
@@ -194,15 +195,14 @@ const removeSubscriber = (s) => run(async () => {
         <label class="flex items-center gap-2 text-sm"><input v-model="page.show_deployments" type="checkbox" />Show deployments in progress</label>
         <div class="sm:col-span-2"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
-    </section>
+    </Section>
 
-    <section class="card" data-testid="components">
-      <div class="card-head flex-wrap">
-        <Icon name="tiles" class="muted" />
-        <h3 class="card-title">Components</h3>
+    <Section id="settings:status:components" title="Components" :level="3" data-testid="components">
+      <template #lead><Icon name="tiles" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted">What the page lists, from your fleet.</span>
         <button v-if="!data.page.auto" class="btn btn-sm btn-primary ml-auto" data-testid="recommended" @click="useRecommended">Use the recommended view</button>
-      </div>
+      </template>
 
       <div class="space-y-3 border-b border-[var(--color-border)] px-4 py-3">
         <label class="flex items-center gap-2 text-sm font-medium"><input v-model="auto.auto" type="checkbox" aria-label="List the fleet automatically" @change="saveAuto" />
@@ -225,8 +225,9 @@ const removeSubscriber = (s) => run(async () => {
         <button v-if="data.components.length > 1" class="btn btn-sm ml-auto" data-testid="sort" @click="sortByName">Sort A–Z</button>
       </div>
       <p v-if="!data.components.length" class="px-4 pb-3 text-sm muted">Nothing yet. Use the recommended view, or add from your fleet below.</p>
+      <Paged v-slot="{ items }" :items="data.components.map((c, i) => ({ c, i }))" :size="20" label="components">
       <ul class="divide-y divide-[var(--color-border)]">
-        <li v-for="(c, i) in data.components" :key="c.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2" :data-component="c.name">
+        <li v-for="{ c, i } in items" :key="c.id" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2" :data-component="c.name">
           <span class="min-w-[10rem] flex-1">
             <input class="input h-8 w-full font-medium" :value="c.name" :aria-label="`Name of ${c.name} on the page`" @change="rename(c, $event.target.value)" />
             <span class="mt-0.5 block text-xs muted">{{ kindWords[c.kind] }}<template v-if="c.ref">: {{ c.ref.replace('ecs-service:', '') }}</template><template v-if="c.auto"> · listed automatically</template></span>
@@ -243,6 +244,7 @@ const removeSubscriber = (s) => run(async () => {
           </span>
         </li>
       </ul>
+      </Paged>
 
       <div class="flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] px-4 pb-1 pt-3">
         <h4 class="text-xs font-medium uppercase tracking-wide muted">Add from your fleet</h4>
@@ -250,13 +252,15 @@ const removeSubscriber = (s) => run(async () => {
       </div>
       <div v-for="g in offered" :key="g.key" class="px-4 py-2">
         <p class="mb-1 text-xs muted">{{ g.label }}</p>
+        <Paged v-slot="{ items }" :items="g.items" :size="40" :label="`${g.label} to add`" :reset="pick">
         <ul class="flex flex-wrap gap-2">
-          <li v-for="c in g.items" :key="c.ref">
+          <li v-for="c in items" :key="c.ref">
             <button class="btn btn-sm" :data-candidate="c.name" :title="c.excluded ? 'Left out by a pattern; adding it takes the pattern away' : `Put ${c.name} on the page`" @click="show(c)">
               <Icon name="plus" :size="14" />{{ c.name }}<span v-if="c.excluded" class="text-[11px] muted">left out</span>
             </button>
           </li>
         </ul>
+        </Paged>
       </div>
       <p v-if="!offered.length" class="px-4 py-2 text-sm muted">{{ pick ? 'Nothing matches.' : 'Everything in your fleet is on the page.' }}</p>
       <form class="flex flex-wrap items-end gap-3 border-t border-[var(--color-border)] px-4 py-3" @submit.prevent="addManual">
@@ -265,15 +269,13 @@ const removeSubscriber = (s) => run(async () => {
         </label>
         <button type="submit" class="btn">Add</button>
       </form>
-    </section>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="warn" class="muted" />
-        <h3 class="card-title">Incidents and maintenance</h3>
-      </div>
+    <Section id="settings:status:incidents-and-maintenance" title="Incidents and maintenance" :level="3">
+      <template #lead><Icon name="warn" class="muted" /></template>
+      <Paged v-slot="{ items }" :items="active" label="open incidents">
       <ul class="divide-y divide-[var(--color-border)]">
-        <li v-for="i in active" :key="i.id" class="space-y-2 px-4 py-3" :data-incident="i.title">
+        <li v-for="i in items" :key="i.id" class="space-y-2 px-4 py-3" :data-incident="i.title">
           <div class="flex flex-wrap items-center gap-2">
             <span class="min-w-0 flex-1 font-medium">{{ i.title }}</span>
             <span class="badge">{{ i.kind === 'maintenance' ? 'maintenance' : impactWords[i.impact] }}</span>
@@ -297,6 +299,7 @@ const removeSubscriber = (s) => run(async () => {
         </li>
         <li v-if="!active.length" class="px-4 py-3 text-sm muted">Nothing open.</li>
       </ul>
+      </Paged>
       <form class="grid gap-3 border-t border-[var(--color-border)] px-4 py-3 sm:grid-cols-2" @submit.prevent="create">
         <div class="seg sm:col-span-2" role="tablist" aria-label="Kind">
           <button type="button" role="tab" :aria-selected="draft.kind === 'incident'" @click="draft.kind = 'incident'">Open an incident</button>
@@ -331,24 +334,26 @@ const removeSubscriber = (s) => run(async () => {
       </form>
       <details v-if="closed.length" class="border-t border-[var(--color-border)]">
         <summary class="cursor-pointer px-4 py-2 text-sm muted">Closed ({{ closed.length }})</summary>
+        <Paged v-slot="{ items }" :items="closed" label="closed incidents">
         <ul class="divide-y divide-[var(--color-border)]">
-          <li v-for="i in closed" :key="i.id" class="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+          <li v-for="i in items" :key="i.id" class="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
             <span class="min-w-0 flex-1">{{ i.title }}</span><span class="text-xs muted">{{ fmtTime(i.starts_ms) }}</span>
             <button class="btn btn-ghost btn-icon btn-sm" :aria-label="`Delete ${i.title}`" @click="deleting = i"><Icon name="x" /></button>
           </li>
         </ul>
+        </Paged>
       </details>
-    </section>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="mail" class="muted" />
-        <h3 class="card-title">Subscribers</h3>
+    <Section id="settings:status:subscribers" title="Subscribers" :level="3">
+      <template #lead><Icon name="mail" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted" data-testid="subscriber-count">{{ data.subscribers }} confirmed<template v-if="data.waiting">, {{ data.waiting }} waiting to confirm</template></span>
         <button v-if="!subscribers" class="btn btn-sm ml-auto" @click="loadSubscribers">Show</button>
-      </div>
-      <ul v-if="subscribers" class="divide-y divide-[var(--color-border)]">
-        <li v-for="s in subscribers" :key="s.id" class="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+      </template>
+      <Paged v-if="subscribers" v-slot="{ items }" :items="subscribers" :size="20" label="subscribers">
+      <ul class="divide-y divide-[var(--color-border)]">
+        <li v-for="s in items" :key="s.id" class="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
           <span class="min-w-0 flex-1 truncate">{{ s.email }}</span>
           <span class="text-xs muted">{{ [s.incidents && 'incidents', s.maintenance && 'maintenance', s.deployments && 'deployments'].filter(Boolean).join(', ') }}</span>
           <span v-if="!s.confirmed" class="badge">waiting</span>
@@ -356,7 +361,8 @@ const removeSubscriber = (s) => run(async () => {
         </li>
         <li v-if="!subscribers.length" class="px-4 py-2 text-sm muted">Nobody yet.</li>
       </ul>
-    </section>
+      </Paged>
+    </Section>
 
     <SettingsConfirm :open="!!deleting" :title="`Delete ${deleting?.title}?`" action="Delete" @update:open="deleting = null" @confirm="removeIncident">
       <p>It goes from the page and its history. Subscribers are not told.</p>

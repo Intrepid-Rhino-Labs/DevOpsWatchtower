@@ -2,6 +2,8 @@
 import { ref, inject, computed, onMounted } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import SettingsConfirm from './SettingsConfirm.vue'
 
 // The organization you are working in: its name, the others you belong to, a new one, and deleting it.
@@ -62,12 +64,11 @@ const remove = () => run(async () => {
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="org" class="muted" />
-        <h3 class="card-title">This organization</h3>
+    <Section id="settings:organization:this-organization" title="This organization" :level="3">
+      <template #lead><Icon name="org" class="muted" /></template>
+      <template #head>
         <span v-if="org.home" class="badge">home</span>
-      </div>
+      </template>
       <form v-if="isAdmin" class="flex flex-wrap items-end gap-3 px-4 py-3" @submit.prevent="rename">
         <label class="field min-w-[14rem] flex-1">Name
           <input v-model="name" required maxlength="80" class="input" aria-label="Organization name" />
@@ -83,39 +84,35 @@ const remove = () => run(async () => {
         <template v-if="address"> Its people sign in at <a :href="org.url" class="link">{{ address.host }}</a>, and its status page is <a :href="org.url + '/status'" class="link">{{ address.host }}/status</a>.</template>
         <template v-if="org.home"> The home organization is the collector's own; its alarm rules come from the collector's rules file.</template>
       </p>
-    </section>
+    </Section>
 
-    <section v-if="me?.multi_org" class="card">
-      <div class="card-head">
-        <Icon name="users" class="muted" />
-        <h3 class="card-title">Your organizations</h3>
-      </div>
+    <Section id="settings:organization:your-organizations" title="Your organizations" :level="3" v-if="me?.multi_org">
+      <template #lead><Icon name="users" class="muted" /></template>
+      <Paged v-slot="{ items }" :items="orgs" label="organizations">
       <ul class="divide-y divide-[var(--color-border)]">
-        <li v-for="o in orgs" :key="o.id" class="flex items-center gap-3 px-4 py-2.5" :data-org="o.name">
+        <li v-for="o in items" :key="o.id" class="flex items-center gap-3 px-4 py-2.5" :data-org="o.name">
           <span class="min-w-0 flex-1 truncate font-medium">{{ o.name }}</span>
           <span class="badge">{{ o.role }}</span>
           <span v-if="o.id === org.id" class="text-xs muted">working here</span>
           <button v-else class="btn btn-sm" @click="switchTo(o)">{{ o.url ? 'Go there' : 'Switch' }}</button>
         </li>
       </ul>
+      </Paged>
       <form class="flex flex-wrap items-end gap-3 border-t border-[var(--color-border)] px-4 py-3" @submit.prevent="create">
         <label class="field min-w-[14rem] flex-1">New organization
           <input v-model="newName" required maxlength="80" class="input" placeholder="Acme" aria-label="New organization name" />
         </label>
         <button type="submit" class="btn btn-primary">Make it</button>
       </form>
-    </section>
+    </Section>
 
-    <section v-if="me?.multi_org && isAdmin && !org.home" class="card !border-[var(--color-critical)]">
-      <div class="card-head">
-        <Icon name="warn" class="text-[var(--color-critical)]" />
-        <h3 class="card-title">Delete this organization</h3>
-      </div>
+    <Section id="settings:organization:delete-this-organization" title="Delete this organization" :level="3" v-if="me?.multi_org && isAdmin && !org.home" class="!border-[var(--color-critical)]">
+      <template #lead><Icon name="warn" class="text-[var(--color-critical)]" /></template>
       <div class="space-y-3 px-4 py-3 text-sm">
         <p>Deletes its hosts' and apps' numbers, its tokens, alarms, deployments, events and audit log, and takes everyone out of it. Its agents' tokens stop working. This cannot be undone.</p>
         <button class="btn !border-[var(--color-critical)] !text-[var(--color-critical)]" @click="deleting = true">Delete {{ org.name }}</button>
       </div>
-    </section>
+    </Section>
     <SettingsConfirm v-model:open="deleting" :title="`Delete ${org.name}?`" action="Delete for good" @confirm="remove">
       <p>Type its name to confirm.</p>
       <input v-model="confirmName" class="input w-full" :placeholder="org.name" aria-label="Organization name to confirm" />

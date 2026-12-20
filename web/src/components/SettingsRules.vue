@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
 
 // The organization's alarm rules and uptime checks, as YAML. The collector checks them before saving and
 // starts using them at once.
@@ -60,12 +61,11 @@ async function save() {
     <p v-if="notice" class="notice whitespace-pre-line" :class="error ? 'notice-error' : ''" role="status" data-testid="notice">
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
-    <section class="card">
-      <div class="card-head">
-        <Icon name="code" class="muted" />
-        <h3 class="card-title">Rules and checks</h3>
+    <Section id="settings:rules:rules-and-checks" title="Rules and checks" :level="3">
+      <template #lead><Icon name="code" class="muted" /></template>
+      <template #head>
         <button v-if="loaded && !yaml" class="btn btn-sm ml-auto" @click="yaml = example">Start from an example</button>
-      </div>
+      </template>
       <textarea v-model="yaml" :readonly="!loaded" :aria-busy="!loaded && !error" spellcheck="false" rows="18" class="block w-full resize-y border-0 bg-transparent px-4 py-3 font-mono text-[13px] leading-5 outline-none"
         aria-label="Rules YAML" :placeholder="loaded ? 'rules: []' : error ? '' : 'Loading…'" data-testid="rules-yaml" />
       <div class="flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] px-4 py-3">
@@ -73,7 +73,7 @@ async function save() {
         <button v-if="yaml !== saved" class="btn btn-ghost" @click="yaml = saved">Undo changes</button>
         <span class="text-xs muted">Kinds: threshold, increase, absence, age, probe. Up to 50 rules and 10 HTTP checks, each at most every 30 s.</span>
       </div>
-    </section>
+    </Section>
     <p class="text-xs muted">Checks reach public addresses only. Notify lists, SQL checks and imports are for the collector's own rules file.</p>
   </div>
 </template>

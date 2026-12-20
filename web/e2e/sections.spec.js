@@ -88,3 +88,42 @@ test('sections on the host, alarms and deployments pages fold, and charts come b
   for (const name of ['Running', 'Last 7 days', 'History by target']) await fold(name)
   await noSideScroll(page)
 })
+
+test('Settings sections fold, and the tokens come in pages, newest first', async ({ page }, testInfo) => {
+  // 45 tokens, the API's lists by kind joined, so the newest is not first in the answer.
+  await page.route('**/api/v1/admin/tokens', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const tokens = Array.from({ length: 45 }, (_, i) => ({ id: `t${i}`, kind: 'source', source: `host-${String(i).padStart(2, '0')}`, group: 'servers', created: 1790000000 + i, revoked: false }))
+    await route.fulfill({ json: { tokens } })
+  })
+  await signIn(page, uniqueEmail(testInfo, 'fold-settings'))
+  await page.goto('/settings/tokens')
+  const rows = page.getByTestId('tokens').locator('[data-token]')
+  const pager = page.getByRole('navigation', { name: 'Pages of tokens' })
+  await expect(rows).toHaveCount(20, { timeout: 15000 })
+  await expect(rows.first()).toContainText('host-44')
+  await pager.getByRole('button', { name: 'Next page' }).click()
+  await expect(rows.first()).toContainText('host-24')
+  await noSideScroll(page)
+
+  const toggle = page.getByRole('button', { name: 'Machine tokens', exact: true })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // A filter opens it, from the first page.
+  await page.getByLabel('Filter tokens').fill('host-0')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(rows).toHaveCount(10)
+  await expect(pager).toHaveCount(0)
+
+  // Each Settings page's first section folds, and stays so.
+  for (const [path, name] of [['profile', 'Account'], ['people', 'Invite someone'], ['enrollment', 'Enroll a host'], ['hooks', 'Deploy hooks'], ['status', 'The page'], ['audit', 'Audit log']]) {
+    await page.goto(`/settings/${path}`)
+    const t = page.getByRole('button', { name, exact: true })
+    await expect(t).toHaveAttribute('aria-expanded', 'true')
+    await page.screenshot({ path: testInfo.outputPath(`${path}.png`), fullPage: true })
+    await t.click()
+    await page.reload()
+    await expect(t).toHaveAttribute('aria-expanded', 'false')
+    await noSideScroll(page)
+  }
+})

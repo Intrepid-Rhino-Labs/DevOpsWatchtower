@@ -3,6 +3,7 @@ import { ref, computed, inject, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, addPasskey } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
 import { theme } from '../lib/ui.js'
 import { ssoMessage } from '../lib/sso.js'
 
@@ -71,50 +72,41 @@ const setMail = (key, on) => run(async () => {
       <Icon :name="shownError ? 'warn' : 'check'" />{{ shown }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="user" class="muted" />
-        <h3 class="card-title">Account</h3>
-      </div>
+    <Section id="settings:profile:account" title="Account" :level="3">
+      <template #lead><Icon name="user" class="muted" /></template>
       <dl class="grid gap-x-6 gap-y-2 px-4 py-3 text-sm sm:grid-cols-[8rem_1fr]">
         <dt class="muted">Email</dt><dd class="min-w-0 break-all">{{ me?.email }}</dd>
         <dt class="muted">Role</dt><dd><span class="badge">{{ me?.role }}</span></dd>
       </dl>
-    </section>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="key" class="muted" />
-        <h3 class="card-title">Your passkeys</h3>
+    <Section id="settings:profile:your-passkeys" title="Your passkeys" :level="3">
+      <template #lead><Icon name="key" class="muted" /></template>
+      <template #head>
         <button class="btn btn-sm ml-auto" @click="passkey"><Icon name="plus" />Add a passkey</button>
-      </div>
+      </template>
       <div class="px-4 py-3 text-sm">
         <p><span class="num font-semibold">{{ me?.passkeys ?? 0 }}</span> on this account.</p>
         <p class="mt-1 muted">A passkey signs you in with this device's lock, with no email round trip. Add one on each device you use; an emailed link always works as a fallback.</p>
       </div>
-    </section>
+    </Section>
 
-    <section v-if="me?.sso" class="card" data-testid="sso-link">
-      <div class="card-head">
-        <Icon name="external" class="muted" />
-        <h3 class="card-title">Sign in with {{ me.sso.name }}</h3>
+    <Section id="settings:profile:sso" :title="`Sign in with ${me.sso.name}`" :level="3" v-if="me?.sso" data-testid="sso-link">
+      <template #lead><Icon name="external" class="muted" /></template>
+      <template #head>
         <button v-if="me.sso.linked" class="btn btn-sm ml-auto" @click="unlinkSSO">Unlink</button>
         <button v-else class="btn btn-sm ml-auto" @click="linkSSO">Link your account</button>
-      </div>
+      </template>
       <div class="px-4 py-3 text-sm">
         <p v-if="me.sso.linked">Linked to <span class="break-all">{{ me.sso.email || 'your account' }}</span> at {{ me.sso.name }}.</p>
         <p v-else>Not linked.</p>
         <p class="mt-1 muted">Once linked, being signed in to {{ me.sso.name }} signs you in here with nothing to press. Your passkeys keep working when {{ me.sso.name }} is down.</p>
       </div>
-    </section>
+    </Section>
 
-    <fieldset v-if="myMail" class="card" data-testid="email-me">
-      <legend class="sr-only">Email me about</legend>
-      <div class="card-head" aria-hidden="true">
-        <Icon name="mail" class="muted" />
-        <span class="card-title">Email me about</span>
-      </div>
-      <div class="divide-y divide-[var(--color-border)]">
+    <Section v-if="myMail" id="settings:profile:email" title="Email me about" :level="3" data-testid="email-me">
+      <template #lead><Icon name="mail" class="muted" /></template>
+      <fieldset class="divide-y divide-[var(--color-border)]" aria-label="Email me about">
         <label v-for="k in mailKinds" :key="k.key" class="flex cursor-pointer items-start gap-3 px-4 py-3 hover:bg-[var(--color-surface-2)]">
           <input type="checkbox" class="mt-0.5 h-4 w-4 accent-[var(--color-accent-fill)]" :checked="myMail[k.key]" @change="setMail(k.key, $event.target.checked)" />
           <span class="text-sm">
@@ -122,21 +114,20 @@ const setMail = (key, on) => run(async () => {
             <span class="block text-xs muted">{{ k.hint }}</span>
           </span>
         </label>
-      </div>
+      </fieldset>
       <p class="border-t border-[var(--color-border)] px-4 py-2 text-xs muted">Your choice here wins over the rules file's notify list. The Alarms page shows who gets each kind.</p>
-    </fieldset>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="sun" class="muted" />
-        <h3 class="card-title">Theme</h3>
+    <Section id="settings:profile:theme" title="Theme" :level="3">
+      <template #lead><Icon name="sun" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted">This browser only</span>
-      </div>
+      </template>
       <div class="px-4 py-3">
         <div class="seg" role="group" aria-label="Theme">
           <button v-for="t in themes" :key="t.key" :aria-pressed="theme === t.key" @click="theme = t.key"><Icon :name="t.icon" />{{ t.label }}</button>
         </div>
       </div>
-    </section>
+    </Section>
   </div>
 </template>

@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, inject } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import EmptyState from './EmptyState.vue'
 import SettingsConfirm from './SettingsConfirm.vue'
 
@@ -59,11 +61,8 @@ const sendInvite = () => run(async () => {
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="mail" class="muted" />
-        <h3 class="card-title">Invite someone</h3>
-      </div>
+    <Section id="settings:people:invite-someone" title="Invite someone" :level="3">
+      <template #lead><Icon name="mail" class="muted" /></template>
       <form class="flex flex-wrap items-end gap-3 px-4 py-3" @submit.prevent="sendInvite">
         <label class="field min-w-[14rem] flex-1">Email
           <input v-model="invite.email" type="email" required placeholder="name@example.com" class="input" aria-label="Email to invite" />
@@ -76,21 +75,21 @@ const sendInvite = () => run(async () => {
         <button type="submit" class="btn btn-primary">Send invite</button>
       </form>
       <p class="border-t border-[var(--color-border)] px-4 py-2 text-xs muted">The invite is a one-time link by email. It makes the account when it is first used; after that they sign in with a passkey or an emailed link. Viewers see everything; admins can also silence, extend, invite and make tokens.</p>
-    </section>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="users" class="muted" />
-        <h3 class="card-title">People</h3>
+    <Section id="settings:people:people" title="People" :reveal="!!q.trim()" :level="3">
+      <template #lead><Icon name="users" class="muted" /></template>
+      <template #head>
         <span v-if="people" class="text-xs muted">{{ people.length }} accounts, {{ admins }} admin{{ admins === 1 ? '' : 's' }}</span>
         <input v-model="q" type="search" class="input ml-auto h-8 w-full sm:w-56" placeholder="Filter by email" aria-label="Filter people" />
-      </div>
+      </template>
       <EmptyState v-if="people && !shown.length" icon="users" :title="q ? 'Nobody matches.' : 'Nobody yet.'" />
-      <div v-else class="overflow-x-auto">
+      <Paged v-else v-slot="{ items }" :items="shown" :size="20" label="people" :reset="q">
+      <div class="overflow-x-auto">
         <table class="tbl">
           <thead><tr><th>Email</th><th>Role</th><th class="r max-sm:hidden">Passkeys</th><th class="w-0"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody>
-            <tr v-for="p in shown" :key="p.email" :data-person="p.email">
+            <tr v-for="p in items" :key="p.email" :data-person="p.email">
               <td class="max-w-[16rem] truncate font-medium max-sm:max-w-[9rem]" :title="p.email">{{ p.email }}</td>
               <td>
                 <select v-if="p.email !== me?.email" class="select h-8" :value="p.role" :aria-label="`Role of ${p.email}`" @change="setRole(p, $event.target.value)">
@@ -109,7 +108,8 @@ const sendInvite = () => run(async () => {
           </tbody>
         </table>
       </div>
-    </section>
+      </Paged>
+    </Section>
     <SettingsConfirm :open="!!removing" :title="`Remove ${removing?.email}?`" action="Remove" @update:open="removing = null" @confirm="remove">
       <p>They lose access to this organization and are signed out of it. Their account and any other organizations they belong to stay.</p>
     </SettingsConfirm>

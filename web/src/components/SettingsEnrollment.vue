@@ -2,6 +2,8 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { api } from '../api.js'
 import Icon from './Icon.vue'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import EmptyState from './EmptyState.vue'
 import SecretReveal from './SecretReveal.vue'
 import StatusDot from './StatusDot.vue'
@@ -126,46 +128,44 @@ const revoke = () => run(async () => {
       <Icon :name="error ? 'warn' : 'check'" />{{ notice }}
     </p>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="server" class="muted" />
-        <h3 class="card-title">Enroll a host</h3>
+    <Section id="settings:enrollment:enroll-a-host" title="Enroll a host" :level="3">
+      <template #lead><Icon name="server" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted">One host, single use, valid 10 minutes</span>
-      </div>
+      </template>
       <div class="px-4 py-3">
         <button class="btn btn-primary" @click="openForm('code')"><Icon name="plus" />Make an enrollment code</button>
       </div>
-    </section>
+    </Section>
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="laptop" class="muted" />
-        <h3 class="card-title">Enroll a Mac</h3>
+    <Section id="settings:enrollment:enroll-a-mac" title="Enroll a Mac" :level="3">
+      <template #lead><Icon name="laptop" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted">One command in Terminal: downloads, checks and installs the agent</span>
-      </div>
+      </template>
       <div class="px-4 py-3">
         <button class="btn btn-primary" data-testid="enroll-a-mac" @click="enrollingMac = true"><Icon name="laptop" />Enroll a Mac</button>
       </div>
-    </section>
+    </Section>
     <EnrollMac v-model:open="enrollingMac" />
 
-    <section class="card">
-      <div class="card-head">
-        <Icon name="key" class="muted" />
-        <h3 class="card-title">Group keys</h3>
+    <Section id="settings:enrollment:group-keys" title="Group keys" :level="3">
+      <template #lead><Icon name="key" class="muted" /></template>
+      <template #head>
         <span class="text-xs muted">Reusable, for hosts that come and go</span>
         <button class="btn btn-primary btn-sm ml-auto" @click="openForm('key')"><Icon name="plus" />Make a group key</button>
-      </div>
+      </template>
       <div class="flex items-center gap-3 px-4 py-2 text-xs">
         <label class="inline-flex items-center gap-2 muted"><input v-model="showRevoked" type="checkbox" class="accent-[var(--color-accent-fill)]" />Show revoked and expired</label>
         <span v-if="!showRevoked && hiddenKeys" class="muted">{{ hiddenKeys }} hidden</span>
       </div>
       <EmptyState v-if="keys && !shownKeys.length" icon="key" title="No active group keys." />
-      <div v-else class="overflow-x-auto border-t border-[var(--color-border)]">
+      <Paged v-else v-slot="{ items }" :items="shownKeys" label="group keys" :reset="String(showRevoked)">
+      <div class="overflow-x-auto border-t border-[var(--color-border)]">
         <table class="tbl">
           <thead><tr><th>Key</th><th>Group</th><th>Created</th><th>Expires</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            <tr v-for="k in shownKeys" :key="k.id" :data-group-key="k.id">
+            <tr v-for="k in items" :key="k.id" :data-group-key="k.id">
               <td class="font-mono text-xs">{{ k.id }}</td>
               <td>{{ k.group }}</td>
               <td class="whitespace-nowrap muted">{{ k.created ? formatWhen(k.created * 1000) : '' }}</td>
@@ -176,7 +176,8 @@ const revoke = () => run(async () => {
           </tbody>
         </table>
       </div>
-    </section>
+      </Paged>
+    </Section>
 
     <Modal :open="making === 'code'" title="New enrollment code" @update:open="(v) => !v && (making = '')">
       <form id="new-code" class="space-y-3" @submit.prevent="newCode">
