@@ -23,7 +23,18 @@ test('an admin makes an organization that starts empty, works in it, switches ba
   await settings(page, 'organization')
   await expect(page.locator(`[data-org="${name}"]`)).toContainText('working here')
   // Its own rules, checked before saving.
+  // Rules that are slow to load can't be typed over before they arrive.
+  let arrive
+  const held = new Promise((resolve) => (arrive = resolve))
+  await page.route('**/api/v1/admin/rules', async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
   await settings(page, 'rules')
+  await expect(page.getByTestId('rules-yaml')).not.toBeEditable()
+  await expect(page.getByRole('button', { name: 'Start from an example' })).toHaveCount(0)
+  arrive()
+  await expect(page.getByTestId('rules-yaml')).toBeEditable()
   await page.getByRole('button', { name: 'Start from an example' }).click()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByTestId('notice')).toContainText('Saved')

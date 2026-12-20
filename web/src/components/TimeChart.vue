@@ -238,7 +238,7 @@ function update() {
 onMounted(() => {
   lastShape = shapeKey()
   build()
-  ro = new ResizeObserver(() => plot && el.value && plot.setSize({ width: el.value.clientWidth, height: props.height }))
+  ro = new ResizeObserver(() => plot && el.value?.clientWidth && plot.setSize({ width: el.value.clientWidth, height: props.height }))
   ro.observe(el.value)
 })
 onUnmounted(() => {

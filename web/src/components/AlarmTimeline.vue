@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import Paged from './Paged.vue'
 import { formatDuration } from '../lib/format.js'
 
 // A state timeline over the last day, one strip per rule and source, built from the alarm history and
@@ -76,8 +77,9 @@ const title = (r, s) => `${r.rule} on ${r.source}: ${label(s.state)} ${clock(s.f
   <div data-testid="alarm-timeline">
     <p v-if="!rows.length" class="px-4 py-6 text-center text-sm muted">No alarm changed state in the last {{ hours }} hours.</p>
     <div v-else class="px-4 py-3">
+      <Paged v-slot="{ items }" :items="rows" :size="15" label="alarm strips">
       <div class="space-y-2.5">
-        <div v-for="r in rows" :key="r.rule + '/' + r.source" class="grid gap-x-3 gap-y-1 sm:grid-cols-[11rem_1fr] sm:items-center" :data-strip="r.rule + '/' + r.source">
+        <div v-for="r in items" :key="r.rule + '/' + r.source" class="grid gap-x-3 gap-y-1 sm:grid-cols-[11rem_1fr] sm:items-center" :data-strip="r.rule + '/' + r.source">
           <div class="min-w-0 truncate text-xs" :title="`${r.rule} on ${r.source}`">
             <span class="font-medium">{{ r.rule }}</span> <span class="muted">{{ r.source }}</span>
           </div>
@@ -88,6 +90,7 @@ const title = (r, s) => `${r.rule} on ${r.source}: ${label(s.state)} ${clock(s.f
           </div>
         </div>
       </div>
+      </Paged>
       <div class="relative mt-1.5 h-4 text-[11px] muted sm:ml-[12rem]" aria-hidden="true">
         <span v-for="t in ticks" :key="t.t" class="num absolute -translate-x-1/2 whitespace-nowrap" :style="{ left: t.left + '%' }">{{ t.text }}</span>
         <span class="absolute right-0">now</span>

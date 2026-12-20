@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import Paged from './Paged.vue'
 import { formatDuration } from '../lib/format.js'
 
 // Deployments over the last days as bars in one lane per target, coloured by how each ended, with times
@@ -40,8 +41,9 @@ const title = (d) =>
   <div class="px-4 py-3" data-testid="deploy-timeline">
     <p v-if="!lanes.length" class="py-4 text-center text-sm muted">No deployment in the last {{ days }} days.</p>
     <template v-else>
+      <Paged v-slot="{ items }" :items="lanes" :size="15" label="deployment lanes">
       <div class="space-y-2">
-        <div v-for="[target, list] in lanes" :key="target" class="grid gap-x-3 gap-y-1 sm:grid-cols-[10rem_1fr] sm:items-center">
+        <div v-for="[target, list] in items" :key="target" class="grid gap-x-3 gap-y-1 sm:grid-cols-[10rem_1fr] sm:items-center">
           <div class="truncate text-xs font-medium" :title="target">{{ target }}</div>
           <div class="relative h-5 rounded bg-[var(--color-surface-2)]" role="img" :aria-label="`${target}: ${list.length} deployments in the last ${days} days`">
             <span v-for="t in dayTicks" :key="t.t" class="absolute inset-y-0 w-px bg-[var(--color-border)]" :style="{ left: t.left + '%' }" />
@@ -50,6 +52,7 @@ const title = (d) =>
           </div>
         </div>
       </div>
+      </Paged>
       <div class="relative mt-1.5 h-4 text-[11px] muted sm:ml-[11rem]" aria-hidden="true">
         <span v-for="t in dayTicks" :key="t.t" class="absolute -translate-x-1/2 whitespace-nowrap" :style="{ left: t.left + '%' }">{{ t.text }}</span>
         <span class="absolute right-0">now</span>

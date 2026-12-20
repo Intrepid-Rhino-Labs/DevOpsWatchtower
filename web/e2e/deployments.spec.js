@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn, uniqueEmail, noSideScroll, nav } from './helpers.js'
+import { signIn, uniqueEmail, noSideScroll, nav, turnTo } from './helpers.js'
 
 // startDeployment opens a deployment window as the signed-in admin, as the dashboard's own requests do.
 async function startDeployment(page, body) {
@@ -26,9 +26,13 @@ test('email choices save, and the alarms page lists who gets each kind', async (
   await nav(page, 'Alarms').click()
   await page.getByRole('tab', { name: 'Who gets mail' }).click()
   const ends = page.getByTestId('recipients').locator('[data-kind="deploy_end"]')
+  await turnTo(ends, ends.getByRole('listitem').filter({ hasText: email }))
   await expect(ends.getByRole('listitem').filter({ hasText: email })).toContainText('own choice')
-  await expect(page.getByTestId('recipients').locator('[data-kind="alarms"]').getByRole('listitem').filter({ hasText: 'ops@example.com' })).toContainText('rules file')
-  await expect(page.getByTestId('recipients').locator('[data-kind="alarms"]')).not.toContainText(email)
+  // Every page of the alarms list: ops@example.com is on one of them, and this person on none.
+  const alarms = page.getByTestId('recipients').locator('[data-kind="alarms"]')
+  expect(await turnTo(alarms, alarms.getByRole('listitem').filter({ hasText: email }))).toBe(false)
+  await turnTo(alarms, alarms.getByRole('listitem').filter({ hasText: 'ops@example.com' }))
+  await expect(alarms.getByRole('listitem').filter({ hasText: 'ops@example.com' })).toContainText('rules file')
   await noSideScroll(page)
 })
 

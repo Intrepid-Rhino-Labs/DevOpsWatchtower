@@ -25,6 +25,10 @@ export function stored(key, fallback) {
   return r
 }
 
+// collapsed says, by id, which dashboard sections this browser has folded (true) or opened (false) from how
+// they start (components/Section.vue).
+export const collapsed = stored('watchtower.collapsed', {})
+
 // theme is 'system', 'light' or 'dark'; anything but system stamps data-theme on <html>.
 export const theme = stored('watchtower.theme', 'system')
 // themeVersion changes whenever the colours in use change, so charts that read tokens can redraw.

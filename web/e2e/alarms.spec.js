@@ -32,5 +32,5 @@ test('a viewer sees alarms but cannot silence', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'alarm-viewer'), 'viewer')
   await nav(page, 'Alarms').click()
   await expect(page.locator('[data-alarm="load-high/check-1"]')).toBeVisible({ timeout: 15000 })
-  await expect(page.getByRole('button', { name: 'Silence' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(New silence|Silence)$/ })).toHaveCount(0)
 })

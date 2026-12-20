@@ -10,6 +10,9 @@ const saved = ref('')
 const notice = ref('')
 const error = ref(false)
 const saving = ref(false)
+// Nothing can be typed until the saved rules are here, or their arrival would replace it; if they can't be
+// read, saving would replace rules nobody has seen.
+const loaded = ref(false)
 
 const example = `# Alarm rules and uptime checks. Each member chooses the email they get in their profile.
 rules:
@@ -28,6 +31,7 @@ onMounted(async () => {
   try {
     const r = await api('/api/v1/admin/rules')
     yaml.value = saved.value = r.yaml
+    loaded.value = true
   } catch (e) {
     notice.value = e.message
     error.value = true
@@ -60,10 +64,10 @@ async function save() {
       <div class="card-head">
         <Icon name="code" class="muted" />
         <h3 class="card-title">Rules and checks</h3>
-        <button v-if="!yaml" class="btn btn-sm ml-auto" @click="yaml = example">Start from an example</button>
+        <button v-if="loaded && !yaml" class="btn btn-sm ml-auto" @click="yaml = example">Start from an example</button>
       </div>
-      <textarea v-model="yaml" spellcheck="false" rows="18" class="block w-full resize-y border-0 bg-transparent px-4 py-3 font-mono text-[13px] leading-5 outline-none"
-        aria-label="Rules YAML" placeholder="rules: []" data-testid="rules-yaml" />
+      <textarea v-model="yaml" :readonly="!loaded" :aria-busy="!loaded && !error" spellcheck="false" rows="18" class="block w-full resize-y border-0 bg-transparent px-4 py-3 font-mono text-[13px] leading-5 outline-none"
+        aria-label="Rules YAML" :placeholder="loaded ? 'rules: []' : error ? '' : 'Loading…'" data-testid="rules-yaml" />
       <div class="flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] px-4 py-3">
         <button class="btn btn-primary" :disabled="saving || yaml === saved" @click="save">Save</button>
         <button v-if="yaml !== saved" class="btn btn-ghost" @click="yaml = saved">Undo changes</button>

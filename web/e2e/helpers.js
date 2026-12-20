@@ -21,3 +21,16 @@ export async function noSideScroll(page) {
 // nav clicks a link in the main navigation (the left rail, or the bottom tabs on a phone). Pages have
 // other links with the same words, such as the fleet's "Alarms firing" tile.
 export const nav = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name })
+
+// turnTo goes through a paged section from its first page until item shows, and says whether it did.
+export async function turnTo(section, item) {
+  await expect(section.getByRole('listitem').first()).toBeVisible()
+  const button = (name) => section.getByRole('button', { name })
+  const more = async (name) => (await button(name).count()) > 0 && (await button(name).getAttribute('aria-disabled')) !== 'true'
+  while (await more('Previous page')) await button('Previous page').click()
+  while (!(await item.count())) {
+    if (!(await more('Next page'))) return false
+    await button('Next page').click()
+  }
+  return true
+}

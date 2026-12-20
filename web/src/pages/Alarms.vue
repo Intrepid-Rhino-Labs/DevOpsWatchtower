@@ -3,6 +3,8 @@ import { ref, inject, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import PageHeader from '../components/PageHeader.vue'
+import Section from '../components/Section.vue'
+import Paged from '../components/Paged.vue'
 import Stat from '../components/Stat.vue'
 import StatusDot from '../components/StatusDot.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -174,14 +176,14 @@ useShortcuts([
 
     <!-- Overview: what is wrong now, the last day, and what is silenced. -->
     <div v-if="tab === 'overview'" class="space-y-5">
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Active</h2>
+      <Section id="alarms:active" title="Active">
+        <template #head>
           <span class="text-xs muted">{{ active.length ? `${firing.length} firing, ${pending.length} pending${quiet.length ? `, ${quiet.length} silenced` : ''}` : '' }}</span>
-        </div>
+        </template>
         <EmptyState v-if="data && !active.length" icon="ok" title="Nothing is firing" text="Every rule is within its limits." />
-        <ul v-else class="divide-y divide-[var(--color-border)]">
-          <li v-for="a in active" :key="a.rule + a.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+        <Paged v-else v-slot="{ items }" :items="active" :size="20" label="active alarms">
+        <ul class="divide-y divide-[var(--color-border)]">
+          <li v-for="a in items" :key="a.rule + a.key" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
             :class="a.state === 'firing' && !a.silenced ? 'bg-[var(--color-critical-wash)]' : ''" :data-alarm="a.rule + '/' + a.source">
             <StatusDot :status="a.silenced ? 'silenced' : a.state" pill />
             <div class="min-w-0 flex-1">
@@ -202,25 +204,25 @@ useShortcuts([
               :aria-label="`Open a status page incident for ${a.rule} on ${a.source}`"><Icon name="external" :size="14" />Open an incident</RouterLink>
           </li>
         </ul>
-      </div>
+        </Paged>
+      </Section>
 
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Last 24 hours</h2>
+      <Section id="alarms:timeline" title="Last 24 hours">
+        <template #head>
           <span class="text-xs muted">from the most recent {{ history.length }} state changes</span>
-        </div>
+        </template>
         <AlarmTimeline :history="history" :alarms="alarms" :now="now" />
-      </div>
+      </Section>
 
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Silences</h2>
+      <Section id="alarms:silences" title="Silences">
+        <template #head>
           <span class="text-xs muted">{{ silences.length || '' }}</span>
           <button v-if="isAdmin" class="btn btn-sm btn-ghost ml-auto" @click="openSilence(null)"><Icon name="plus" :size="14" />New silence</button>
-        </div>
+        </template>
         <p v-if="!silences.length" class="px-4 py-5 text-sm muted">None. Alarm email goes out as the rules say.</p>
-        <ul v-else class="divide-y divide-[var(--color-border)]">
-          <li v-for="s in silences" :key="s.id" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5" :data-silence="s.rule + '/' + s.source">
+        <Paged v-else v-slot="{ items }" :items="silences" label="silences">
+        <ul class="divide-y divide-[var(--color-border)]">
+          <li v-for="s in items" :key="s.id" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5" :data-silence="s.rule + '/' + s.source">
             <Icon name="mute" class="muted" />
             <div class="min-w-0 flex-1">
               <div><span class="font-medium">{{ s.rule === '*' ? 'every rule' : s.rule }}</span> <span class="muted">on</span> {{ s.source === '*' ? 'every source' : nameOf(s.source) }} <SourceBeside :source="s.source" always class="text-xs" /></div>
@@ -230,21 +232,22 @@ useShortcuts([
             <button v-if="isAdmin" class="btn btn-sm" @click="endSilence(s)">End</button>
           </li>
         </ul>
-      </div>
+        </Paged>
+      </Section>
     </div>
 
     <!-- Rules: what each watches and how many are breaching now. -->
-    <div v-else-if="tab === 'rules'" class="card">
-      <div class="card-head">
-        <h2 class="card-title">Rules</h2>
+    <Section v-else-if="tab === 'rules'" id="alarms:rules" title="Rules">
+      <template #head>
         <span v-if="fromFile" class="text-xs muted">Read only. Change them in the rules file.</span>
         <RouterLink v-else-if="me?.role === 'admin'" to="/settings/rules" class="link text-xs">Change them in Settings</RouterLink>
-      </div>
+      </template>
+      <Paged v-slot="{ items }" :items="rules" :size="20" label="rules">
       <div class="overflow-x-auto">
         <table class="tbl">
           <thead><tr><th>Name</th><th>Kind</th><th>Condition</th><th>Applies to</th><th>Now</th></tr></thead>
           <tbody>
-            <tr v-for="r in rules" :key="r.name" :data-rule="r.name">
+            <tr v-for="r in items" :key="r.name" :data-rule="r.name">
               <td class="font-medium">{{ r.name }}</td>
               <td><span class="badge">{{ r.kind }}</span></td>
               <td class="font-mono text-xs">{{ condition(r) }}</td>
@@ -258,34 +261,39 @@ useShortcuts([
           </tbody>
         </table>
       </div>
-    </div>
+      </Paged>
+    </Section>
 
     <!-- Who gets mail, and why. -->
     <div v-else-if="tab === 'mail'" data-testid="recipients">
       <p class="mb-3 text-sm muted">{{ fromFile ? "From the rules file's notify list and each person's own choices in Settings, where a person's choice wins." : "Each person's own choices, in Settings under Profile." }}</p>
-      <div class="grid gap-4 lg:grid-cols-3">
-        <div v-for="k in mailKinds" :key="k.key" class="card" :data-kind="k.key">
-          <div class="card-head"><Icon :name="k.icon" class="muted" /><h3 class="card-title">{{ k.label }}</h3><span class="ml-auto text-xs muted">{{ data?.recipients?.[k.key]?.length ?? 0 }}</span></div>
+      <div class="grid items-start gap-4 lg:grid-cols-3">
+        <Section v-for="k in mailKinds" :id="`alarms:mail:${k.key}`" :key="k.key" :title="k.label" :level="3" :data-kind="k.key">
+          <template #lead><Icon :name="k.icon" class="muted" /></template>
+          <template #head><span class="ml-auto text-xs muted">{{ data?.recipients?.[k.key]?.length ?? 0 }}</span></template>
           <p v-if="!data?.recipients?.[k.key]?.length" class="px-4 py-4 text-sm muted">Nobody.</p>
-          <ul v-else class="divide-y divide-[var(--color-border)] text-sm">
-            <li v-for="r in data.recipients[k.key]" :key="r.email" class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2">
+          <Paged v-else v-slot="{ items }" :items="data.recipients[k.key]" :size="20" :label="`${k.label} recipients`">
+          <ul class="divide-y divide-[var(--color-border)] text-sm">
+            <li v-for="r in items" :key="r.email" class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2">
               <span class="min-w-0 flex-1 break-all">{{ r.email }}</span>
               <span class="badge">{{ r.from }}</span>
             </li>
           </ul>
-        </div>
+          </Paged>
+        </Section>
       </div>
     </div>
 
     <!-- History: the latest state changes. -->
-    <div v-else class="card">
-      <div class="card-head"><h2 class="card-title">History</h2><span class="text-xs muted">the most recent {{ history.length }} state changes</span></div>
+    <Section v-else id="alarms:history" title="History">
+      <template #head><span class="text-xs muted">the most recent {{ history.length }} state changes</span></template>
       <p v-if="!history.length" class="px-4 py-5 text-sm muted">No alarm has changed state yet.</p>
-      <div v-else class="overflow-x-auto">
+      <Paged v-else v-slot="{ items }" :items="history" :size="20" label="state changes">
+      <div class="overflow-x-auto">
         <table class="tbl">
           <thead><tr><th>When</th><th>Rule</th><th>Source</th><th>State</th><th class="r">Value</th></tr></thead>
           <tbody>
-            <tr v-for="(h, i) in history" :key="i">
+            <tr v-for="(h, i) in items" :key="i">
               <td class="whitespace-nowrap muted" :title="new Date(h.at * 1000).toLocaleString()">{{ formatWhen(h.at * 1000, now) }}</td>
               <td class="font-medium">{{ h.rule }}</td>
               <td><RouterLink :to="hostLink({ source: h.source, since: h.at })" class="link">{{ nameOf(h.source) }}</RouterLink> <SourceBeside :source="h.source" always class="text-xs" /></td>
@@ -295,7 +303,8 @@ useShortcuts([
           </tbody>
         </table>
       </div>
-    </div>
+      </Paged>
+    </Section>
 
     <AlarmSilenceDialog v-if="isAdmin" v-model:open="dialogOpen" :initial="dialogInitial" :alarms="alarms" :rules="rules" :save="saveSilence" />
   </section>

@@ -15,7 +15,7 @@ What else it does:
 - **Sign-in with passkeys or emailed links**, no passwords. Admins and viewers. Optionally, people link
   their account to an OpenID Connect provider and are then signed in by it (see "Sign-in through a provider").
 - **A dashboard**: the fleet, each host's history from a minute to 2 years with zoom and compare, a live
-  1-second view, alarms with silences, deployments, settings. Cmd/Ctrl+K searches; `?` lists shortcuts.
+  1-second view, alarms with silences, deployments, settings. Sections fold, and long lists come in pages. Cmd/Ctrl+K searches; `?` lists shortcuts.
 - **Alarm rules and checks** in YAML: thresholds, increases, absence, age, HTTP and Postgres checks.
 - **Deployment windows**: deploy tools open one, alarm email for its scope waits until it ends, and DevOpsWatchtower
   says when the target has settled back to its usual behaviour.

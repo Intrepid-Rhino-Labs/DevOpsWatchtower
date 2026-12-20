@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, inject, watch } from 'vue'
+import { ref, computed, inject } from 'vue'
 import { api } from '../api.js'
 import { nameOf, reportedOf, loadNames } from '../lib/names.js'
 import SourceBeside from '../components/SourceBeside.vue'
@@ -15,6 +15,8 @@ import Meter from '../components/Meter.vue'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
+import Section from '../components/Section.vue'
+import Paged from '../components/Paged.vue'
 import EcsTasks from '../components/EcsTasks.vue'
 import EnrollMac from '../components/EnrollMac.vue'
 
@@ -85,6 +87,10 @@ function compare(a, b) {
   return x * dir
 }
 
+// A new filter or sort starts each list at its first page.
+const listKey = computed(() => `${filter.value}|${sort.value.key}|${sort.value.dir}`)
+const filtering = computed(() => !!filter.value.trim())
+
 const sources = computed(() => data.value?.sources ?? [])
 const hosts = computed(() => sources.value.filter((r) => (r.kind ?? 'host') === 'host'))
 // Hosts whose agent is older than the release the collector offers, and those already asked to update.
@@ -130,15 +136,8 @@ const groups = computed(() => {
     .sort((a, b) => worst(a) - worst(b) || a.name.localeCompare(b.name))
 })
 const worst = (g) => (g.rows.length ? Math.min(...g.rows.map((r) => rank[r.status])) : 3)
-// Newest first, folded until opened (kept per browser), a page at a time. A filter opens it, so a match shows.
-const OFFLINE_PAGE = 10
+// Newest first.
 const offlineList = computed(() => offline.value.filter((r) => !onDemand(groupOf(r)) && matches(r)).sort((a, b) => b.at_ms - a.at_ms || a.source.localeCompare(b.source)))
-const offlineOpen = stored('watchtower.fleet-offline', false)
-const offlineAt = ref(0)
-const offlinePages = computed(() => Math.max(1, Math.ceil(offlineList.value.length / OFFLINE_PAGE)))
-const offlinePage = computed(() => Math.min(offlineAt.value, offlinePages.value - 1))
-const offlineShown = computed(() => offlineList.value.slice(offlinePage.value * OFFLINE_PAGE, (offlinePage.value + 1) * OFFLINE_PAGE))
-watch(filter, () => { offlineAt.value = 0 })
 
 const tally = computed(() => ({
   up: hosts.value.filter((r) => r.status === 'up').length,
@@ -266,9 +265,8 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
 
     <!-- Hosts, as tables by group -->
     <template v-if="view === 'table'">
-      <div v-for="g in groups" :key="g.name" class="card mb-5 overflow-hidden" :data-group="g.name">
-        <div class="card-head">
-          <h2 class="card-title">{{ g.name }}</h2>
+      <Section v-for="g in groups" :id="`fleet:group:${g.name}`" :key="g.name" :title="g.name" :reveal="filtering" class="mb-5 overflow-hidden" :data-group="g.name">
+        <template #head>
           <span v-if="onDemand(g.name)" class="badge" data-testid="on-demand" title="Hosts in this group start and stop as work needs them">
             <Icon name="refresh" :size="12" />on-demand
           </span>
@@ -282,8 +280,9 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
             <input type="checkbox" class="h-3.5 w-3.5 accent-[var(--color-accent-fill)]" :checked="onDemand(g.name)" @change="setOnDemand(g.name, $event.target.checked)" />
             On-demand
           </label>
-        </div>
-        <table v-if="g.rows.length" class="tbl">
+        </template>
+        <Paged v-if="g.rows.length" v-slot="{ items }" :items="g.rows" :size="20" :label="`${g.name} hosts`" :reset="listKey">
+        <table class="tbl">
           <thead class="max-md:hidden">
             <tr>
               <th v-for="c in columns" :key="c.key" :aria-sort="sort.key === c.key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'">
@@ -295,7 +294,7 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in g.rows" :key="row.source" data-testid="fleet-row"
+            <tr v-for="row in items" :key="row.source" data-testid="fleet-row"
               class="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1 max-md:border-b max-md:border-[var(--color-border)] max-md:px-4 max-md:py-2.5 max-md:[&>td]:border-0 max-md:[&>td]:p-0">
               <td class="font-medium max-md:grow max-md:basis-[55%]">
                 <RouterLink :to="`/hosts/${row.source}`" class="link" :title="row.source">{{ nameOf(row.source) }}</RouterLink>
@@ -319,11 +318,13 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
             </tr>
           </tbody>
         </table>
+        </Paged>
         <p v-else class="px-4 py-3 text-sm muted">No host in this group is running now.</p>
         <details v-if="g.stopped.length" class="border-t border-[var(--color-border)]" data-testid="stopped">
           <summary class="cursor-pointer px-4 py-2 text-xs muted hover:text-[var(--color-text)]">{{ g.stopped.length }} stopped in the last 7 days</summary>
+          <Paged v-slot="{ items }" :items="g.stopped" :label="`stopped ${g.name} hosts`" :reset="listKey">
           <ul class="divide-y divide-[var(--color-border)] text-sm">
-            <li v-for="r in g.stopped" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
+            <li v-for="r in items" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
               <RouterLink :to="`/hosts/${r.source}`" class="link" :title="r.source">{{ nameOf(r.source) }}</RouterLink>
               <SourceBeside :source="r.source" class="text-xs" />
               <StatusDot :status="asleep(r) ? 'asleep' : 'retired'" />
@@ -331,8 +332,9 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
               <span class="ml-auto muted">{{ formatAgo(r.at_ms, data.now_ms) }}</span>
             </li>
           </ul>
+          </Paged>
         </details>
-      </div>
+      </Section>
     </template>
 
     <!-- Hosts, as tiles -->
@@ -346,14 +348,17 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
           0%<span v-for="i in 7" :key="i" class="h-3 w-5 first:rounded-l last:rounded-r" :style="{ background: `var(--color-seq-${i})` }" />100%
         </div>
       </div>
-      <div v-for="g in groups" :key="g.name" class="mb-6">
-        <h2 class="mb-2 flex items-center gap-2">
-          <span class="eyebrow">{{ g.name }}</span>
+      <Section v-for="g in groups" :id="`fleet:group:${g.name}`" :key="g.name" :title="g.name" :reveal="filtering" plain class="mb-6">
+        <template #head>
+          <span class="text-xs muted">{{ g.rows.length }} {{ g.rows.length === 1 ? 'host' : 'hosts' }}</span>
           <span v-if="onDemand(g.name)" class="badge"><Icon name="refresh" :size="12" />on-demand</span>
           <span v-if="g.stopped.length" class="text-xs muted">{{ g.stopped.length }} stopped</span>
-        </h2>
+          <StatusDot v-if="worst(g) < 2" :status="worst(g) === 0 ? 'down' : 'late'" :label="`${g.rows.filter((r) => r.status !== 'up').length} need a look`" />
+        </template>
+        <Paged v-slot="{ items }" :items="[...g.rows.map((row) => ({ row })), ...g.stopped.map((r) => ({ r }))]" :size="60" :label="`${g.name} hosts`" :reset="listKey">
         <div class="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
-          <RouterLink v-for="row in g.rows" :key="row.source" :to="`/hosts/${row.source}`" data-testid="fleet-tile"
+          <template v-for="{ row, r } in items" :key="(row ?? r).source">
+          <RouterLink v-if="row" :to="`/hosts/${row.source}`" data-testid="fleet-tile"
             class="flex h-24 flex-col justify-between rounded-lg border-2 p-2.5 transition-transform hover:-translate-y-0.5"
             :style="tileStyle(row)" :title="`${row.source}: ${row.status}, CPU ${pct(row.cpu_pct)}, memory ${pct(row.mem_pct)}, disk ${pct(row.worst_disk_pct)}`">
             <span class="min-w-0">
@@ -366,7 +371,7 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
               <span v-if="colorBy !== 'status'" class="text-[11px] opacity-80">{{ row.status }}</span>
             </span>
           </RouterLink>
-          <RouterLink v-for="r in g.stopped" :key="r.source" :to="`/hosts/${r.source}`"
+          <RouterLink v-else :to="`/hosts/${r.source}`"
             class="flex h-24 flex-col justify-between rounded-lg border-2 border-dashed border-[var(--color-border-strong)] p-2.5 muted" :title="`${r.source}: ${asleep(r) ? 'asleep' : `stopped, ${r.reason}`}`">
             <span class="min-w-0">
               <span class="block truncate text-sm font-semibold">{{ nameOf(r.source) }}</span>
@@ -374,22 +379,26 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
             </span>
             <span class="text-sm">{{ asleep(r) ? 'asleep' : 'stopped' }}</span>
           </RouterLink>
+          </template>
         </div>
-      </div>
+        </Paged>
+      </Section>
     </template>
 
     <!-- ECS services, read from AWS: no host of their own -->
-    <div v-if="services.length" class="card mb-6 overflow-hidden" data-testid="services">
-      <div class="card-head">
-        <h2 class="card-title">ECS services</h2>
+    <Section v-if="services.length" id="fleet:services" title="ECS services" :reveal="filtering" class="mb-6 overflow-hidden" data-testid="services">
+      <template #head>
+        <span class="badge">{{ services.length }}</span>
+        <StatusDot v-if="services.some((r) => r.status !== 'up')" :status="services.some((r) => r.status === 'down') ? 'down' : 'late'" :label="`${services.filter((r) => r.status !== 'up').length} need a look`" />
         <span class="text-xs muted">from CloudWatch and the ECS API, each minute; CPU and memory are of the task's reservation</span>
-      </div>
+      </template>
+      <Paged v-slot="{ items }" :items="services" :size="20" label="ECS services" :reset="listKey">
       <table class="tbl">
         <thead class="max-md:hidden">
           <tr><th>Service</th><th>Cluster</th><th>Status</th><th>Tasks</th><th>CPU</th><th>Memory</th><th>CPU, 15 min</th></tr>
         </thead>
         <tbody>
-          <tr v-for="row in services" :key="row.source" data-testid="service-row" :data-service="row.source"
+          <tr v-for="row in items" :key="row.source" data-testid="service-row" :data-service="row.source"
             class="max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1 max-md:border-b max-md:border-[var(--color-border)] max-md:px-4 max-md:py-2.5 max-md:[&>td]:border-0 max-md:[&>td]:p-0">
             <td class="font-medium max-md:grow max-md:basis-[55%]">
               <RouterLink :to="`/hosts/${row.source}`" class="link" :title="row.source">{{ nameOf(row.source) }}</RouterLink>
@@ -408,25 +417,27 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
           </tr>
         </tbody>
       </table>
-    </div>
+      </Paged>
+    </Section>
 
     <EcsTasks />
 
     <!-- Apps and uptime checks: what they push, not machine numbers -->
-    <template v-if="apps.length || checks.length">
-      <h2 class="eyebrow mb-2 mt-2">Apps and uptime checks</h2>
-      <div class="mb-6 grid gap-4 lg:grid-cols-2">
-        <div v-if="checks.length" class="card overflow-hidden" data-testid="checks-card">
-          <div class="card-head">
-            <Icon name="ok" class="muted" />
-            <h3 class="card-title">Uptime checks</h3>
+    <Section v-if="apps.length || checks.length" id="fleet:apps" title="Apps and uptime checks" :reveal="filtering" plain class="mb-6 mt-2">
+      <template #head><StatusDot v-if="checks.some((c) => c.up === 0)" status="down" :label="`${checks.filter((c) => c.up === 0).length} failing`" /></template>
+      <div class="grid items-start gap-4 lg:grid-cols-2">
+        <Section v-if="checks.length" id="fleet:checks" title="Uptime checks" :level="3" class="overflow-hidden" data-testid="checks-card">
+          <template #lead><Icon name="ok" class="muted" /></template>
+          <template #head>
+            <StatusDot v-if="checks.some((c) => c.up === 0)" status="down" :label="`${checks.filter((c) => c.up === 0).length} failing`" />
             <span class="text-xs muted">run by the collector from the rules file</span>
             <span class="ml-auto text-xs muted">{{ formatAgo(probeSource.last_seen_ms, data.now_ms) }}</span>
-          </div>
+          </template>
+          <Paged v-slot="{ items }" :items="checks" label="uptime checks">
           <table class="tbl">
             <thead><tr><th>Check</th><th>Result</th><th class="r">Response</th><th class="r max-sm:hidden">HTTP</th><th>15 min</th></tr></thead>
             <tbody>
-              <tr v-for="c in checks" :key="c.name" :data-check="c.name">
+              <tr v-for="c in items" :key="c.name" :data-check="c.name">
                 <td class="font-medium"><NameEdit :name-key="`probe:${c.name}`" :own="c.name" :editable="isAdmin" /></td>
                 <td><StatusDot :status="c.up === 1 ? 'up' : c.up == null ? 'late' : 'down'" :label="c.up === 1 ? 'passing' : c.up == null ? 'no result' : 'failing'" /></td>
                 <td class="r num">{{ ms(c.seconds) }}</td>
@@ -435,20 +446,22 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
               </tr>
             </tbody>
           </table>
-        </div>
-        <div v-for="a in apps" :key="a.source" class="card overflow-hidden" data-testid="app-card" :data-app="a.source">
-          <div class="card-head">
-            <Icon name="deploy" class="muted" />
-            <RouterLink :to="`/hosts/${a.source}`" class="card-title link">{{ a.source }}</RouterLink>
+          </Paged>
+        </Section>
+        <Section v-for="a in apps" :id="`fleet:app:${a.source}`" :key="a.source" :title="a.source" :reveal="filtering" class="overflow-hidden" data-testid="app-card" :data-app="a.source">
+          <template #lead><Icon name="deploy" class="muted" /></template>
+          <template #title><RouterLink :to="`/hosts/${a.source}`" class="card-title link">{{ a.source }}</RouterLink></template>
+          <template #head>
             <StatusDot :status="a.status" />
             <span v-if="a.group" class="badge">{{ a.group }}</span>
             <span class="ml-auto text-xs muted">{{ formatAgo(a.last_seen_ms, data.now_ms) }}</span>
-          </div>
+          </template>
           <EmptyState v-if="!a.latest?.length" icon="info" title="Nothing pushed in the last 15 minutes" />
-          <table v-else class="tbl">
+          <Paged v-else v-slot="{ items }" :items="a.latest" :label="`${a.source} metrics`">
+          <table class="tbl">
             <thead><tr><th>Metric</th><th class="r">Now</th><th>15 min</th></tr></thead>
             <tbody>
-              <tr v-for="s in a.latest" :key="s.metric + labelText(s.labels)">
+              <tr v-for="s in items" :key="s.metric + labelText(s.labels)">
                 <td class="max-w-0 w-full">
                   <div class="truncate font-medium" :title="s.metric">{{ s.metric }}</div>
                   <div v-if="labelText(s.labels)" class="truncate text-xs muted">{{ labelText(s.labels) }}</div>
@@ -458,18 +471,19 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
               </tr>
             </tbody>
           </table>
-        </div>
+          </Paged>
+        </Section>
       </div>
-    </template>
+    </Section>
 
-    <details v-if="offlineList.length" class="card mb-8" data-testid="retired" :open="offlineOpen || !!filter" @toggle="filter || (offlineOpen = $event.target.open)">
-      <summary class="cursor-pointer px-4 py-2 hover:text-[var(--color-text)]">
-        <h2 class="card-title inline">Offline</h2>
-        <span class="ml-2 text-sm muted tabular-nums" data-testid="retired-count">{{ offlineList.length }}</span>
-        <span class="ml-3 text-xs muted">stopped on purpose or asleep (a goodbye, a terminated EC2 instance, or removed by an admin), so their silence raises no alarm; listed for 7 days</span>
-      </summary>
-      <ul class="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] text-sm">
-        <li v-for="r in offlineShown" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
+    <Section v-if="offlineList.length" id="fleet:offline" title="Offline" folded :reveal="filtering" class="mb-8" data-testid="retired">
+      <template #head>
+        <span class="badge" data-testid="retired-count">{{ offlineList.length }}</span>
+        <span class="text-xs muted">stopped on purpose or asleep (a goodbye, a terminated EC2 instance, or removed by an admin), so their silence raises no alarm; listed for 7 days</span>
+      </template>
+      <Paged v-slot="{ items }" :items="offlineList" label="offline hosts" :reset="listKey">
+      <ul class="divide-y divide-[var(--color-border)] text-sm">
+        <li v-for="r in items" :key="r.source" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2" data-testid="retired-row">
           <RouterLink :to="`/hosts/${r.source}`" class="link font-medium" :title="r.source">{{ nameOf(r.source) }}</RouterLink>
           <SourceBeside :source="r.source" class="text-xs" />
           <span class="badge">{{ r.group || 'ungrouped' }}</span>
@@ -477,12 +491,8 @@ const tileValue = (r) => (colorBy.value === 'status' ? r.status : pct(r[metricKe
           <span class="ml-auto muted">{{ formatAgo(r.at_ms, data.now_ms) }}</span>
         </li>
       </ul>
-      <nav v-if="offlinePages > 1" class="flex items-center justify-end gap-3 border-t border-[var(--color-border)] px-4 py-2 text-xs" aria-label="Offline pages">
-        <span class="muted tabular-nums" role="status">{{ offlinePage * OFFLINE_PAGE + 1 }}–{{ offlinePage * OFFLINE_PAGE + offlineShown.length }} of {{ offlineList.length }}</span>
-        <button type="button" class="btn btn-sm" :disabled="offlinePage === 0" @click="offlineAt = offlinePage - 1">Newer</button>
-        <button type="button" class="btn btn-sm" :disabled="offlinePage >= offlinePages - 1" @click="offlineAt = offlinePage + 1">Older</button>
-      </nav>
-    </details>
+      </Paged>
+    </Section>
     <EnrollMac v-model:open="enrollingMac" />
   </section>
 </template>

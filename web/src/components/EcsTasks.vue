@@ -3,6 +3,8 @@ import { ref, computed } from 'vue'
 import { api } from '../api.js'
 import { formatAgo, formatDuration, formatBytes } from '../lib/format.js'
 import { usePoll } from '../lib/ui.js'
+import Section from './Section.vue'
+import Paged from './Paged.vue'
 import StatusDot from './StatusDot.vue'
 import Meter from './Meter.vue'
 import Icon from './Icon.vue'
@@ -13,7 +15,7 @@ import Icon from './Icon.vue'
 const data = ref(null)
 const filter = ref({})
 const now = ref(Date.now())
-const SHOWN = 100
+const PAGE = 20
 
 usePoll(async () => {
   data.value = await api('/api/v1/ecs/tasks')
@@ -44,11 +46,9 @@ const age = (t) => formatAgo(t.started_ms ?? t.created_ms ?? t.updated_ms, now.v
 </script>
 
 <template>
-  <template v-if="data?.enabled && clusters.length">
-    <h2 class="eyebrow mb-2 mt-2">ECS tasks</h2>
-    <div v-for="c in clusters" :key="c.name" class="card mb-5 overflow-hidden" data-testid="task-cluster" :data-cluster="c.name">
-      <div class="card-head">
-        <h3 class="card-title">{{ c.name }}</h3>
+  <Section v-if="data?.enabled && clusters.length" id="fleet:tasks" title="ECS tasks" plain class="mt-2">
+    <Section v-for="c in clusters" :id="`fleet:tasks:${c.name}`" :key="c.name" :title="c.name" :level="3" :reveal="!!filter[c.name]" class="mb-5 overflow-hidden" data-testid="task-cluster" :data-cluster="c.name">
+      <template #head>
         <span class="badge">{{ c.running }} running</span>
         <span v-if="c.pending" class="badge"><StatusDot status="pending" :label="`${c.pending} pending`" /></span>
         <span v-if="c.failed" class="badge"><StatusDot status="failed" :label="`${c.failed} failed`" /></span>
@@ -56,13 +56,14 @@ const age = (t) => formatAgo(t.started_ms ?? t.created_ms ?? t.updated_ms, now.v
           <Icon name="search" class="pointer-events-none absolute left-2.5 muted" />
           <input v-model="filter[c.name]" class="input h-8 w-52 !pl-8" placeholder="Filter by id, family or tag" :aria-label="`Filter ${c.name} tasks`" />
         </label>
-      </div>
+      </template>
       <p v-if="!c.active.length" class="px-4 py-3 text-sm muted">No task is running{{ filter[c.name] ? ' that matches' : '' }}.</p>
-      <div v-else class="overflow-x-auto">
+      <Paged v-else v-slot="{ items }" :items="c.active" :size="PAGE" :label="`${c.name} tasks`" :reset="filter[c.name]">
+      <div class="overflow-x-auto">
         <table class="tbl">
           <thead><tr><th>Task</th><th>Family</th><th>Size</th><th>Status</th><th>Up</th><template v-if="hasUse(c.active)"><th>CPU</th><th>Memory</th></template><th>Tags</th></tr></thead>
           <tbody>
-            <tr v-for="t in c.active.slice(0, SHOWN)" :key="t.arn" data-testid="task-row" :data-task="t.id">
+            <tr v-for="t in items" :key="t.arn" data-testid="task-row" :data-task="t.id">
               <td class="font-mono text-xs" :title="t.arn">
                 <RouterLink v-if="t.source" :to="`/hosts/${t.source}`" class="link">{{ t.id.slice(0, 12) }}</RouterLink><template v-else>{{ t.id.slice(0, 12) }}</template>
               </td>
@@ -78,17 +79,18 @@ const age = (t) => formatAgo(t.started_ms ?? t.created_ms ?? t.updated_ms, now.v
             </tr>
           </tbody>
         </table>
-        <p v-if="c.active.length > SHOWN" class="px-4 py-2 text-xs muted">Showing {{ SHOWN }} of {{ c.active.length }}; filter to find one.</p>
       </div>
+      </Paged>
       <details v-if="c.stopped.length" class="border-t border-[var(--color-border)]" data-testid="stopped-tasks">
         <summary class="cursor-pointer px-4 py-2 text-xs muted hover:text-[var(--color-text)]">
           {{ c.stopped.length }} stopped recently<template v-if="c.stopped.some((t) => t.failed)">, {{ c.stopped.filter((t) => t.failed).length }} failed</template>
         </summary>
+        <Paged v-slot="{ items }" :items="c.stopped" :size="PAGE" :label="`stopped ${c.name} tasks`" :reset="filter[c.name]">
         <div class="overflow-x-auto">
           <table class="tbl">
             <thead><tr><th>Task</th><th>Family</th><th>Ran</th><th>Stopped</th><th class="r">Exit</th><th>Why</th><template v-if="hasUse(c.stopped)"><th>Peak CPU</th><th>Peak memory</th></template><th>Tags</th></tr></thead>
             <tbody>
-              <tr v-for="t in c.stopped.slice(0, SHOWN)" :key="t.arn" data-testid="stopped-task-row" :data-task="t.id" :class="t.failed ? 'bg-[var(--color-critical-wash)]' : ''">
+              <tr v-for="t in items" :key="t.arn" data-testid="stopped-task-row" :data-task="t.id" :class="t.failed ? 'bg-[var(--color-critical-wash)]' : ''">
                 <td class="font-mono text-xs" :title="t.arn"><StatusDot :status="status(t)" :label="t.id.slice(0, 12)" /></td>
                 <td>{{ t.family }}</td>
                 <td class="num whitespace-nowrap">{{ ran(t) }}</td>
@@ -103,9 +105,9 @@ const age = (t) => formatAgo(t.started_ms ?? t.created_ms ?? t.updated_ms, now.v
               </tr>
             </tbody>
           </table>
-          <p v-if="c.stopped.length > SHOWN" class="px-4 py-2 text-xs muted">Showing {{ SHOWN }} of {{ c.stopped.length }}; filter to find one.</p>
         </div>
+        </Paged>
       </details>
-    </div>
-  </template>
+    </Section>
+  </Section>
 </template>

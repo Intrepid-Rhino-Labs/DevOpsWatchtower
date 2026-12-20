@@ -12,6 +12,8 @@ import StatusDot from '../components/StatusDot.vue'
 
 // A Mac that said goodbye for sleep is asleep; any other goodbye leaves a host offline.
 const retiredRow = (r) => ({ ...r, status: r.reason === 'sleep' ? 'asleep' : 'retired' })
+import Section from '../components/Section.vue'
+import Paged from '../components/Paged.vue'
 import Stat from '../components/Stat.vue'
 import Meter from '../components/Meter.vue'
 import Icon from '../components/Icon.vue'
@@ -229,6 +231,9 @@ const worstDiskLine = computed(() => {
   const d = specs.value?.disks?.find((x) => x.mount === worstDisk.value.mount)
   return d?.used_bytes != null ? `${d.mount}, ${formatBytes(d.used_bytes)} of ${formatBytes(d.size_bytes)}` : worstDisk.value.mount
 })
+// The lists under the charts start with the newest, so what is happening now is on their first page.
+const newestWindows = computed(() => [...windows.value].sort((a, b) => b.started_ms - a.started_ms))
+const newestEvents = computed(() => [...events.value].sort((a, b) => b.at_ms - a.at_ms))
 const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'running'))
 </script>
 
@@ -311,13 +316,14 @@ const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'r
       <Stat label="Fullest disk" :value="worstDisk ? formatUnit(worstDisk.v, '%') : 'n/a'" :tone="tone(worstDisk?.v, 80, 90)" :sub="worstDiskLine" class="max-xl:hidden sm:max-xl:block" />
     </div>
 
-    <div v-if="specs?.disks?.length" class="card mb-5 overflow-hidden" data-testid="disks">
-      <div class="card-head"><h2 class="card-title">Disks</h2><span v-if="specs.disk_total_bytes != null" class="text-xs muted">{{ formatBytes(specs.disk_total_bytes) }} on this host, now</span></div>
+    <Section v-if="specs?.disks?.length" id="host:disks" title="Disks" class="mb-5 overflow-hidden" data-testid="disks">
+      <template #head><span v-if="specs.disk_total_bytes != null" class="text-xs muted">{{ formatBytes(specs.disk_total_bytes) }} on this host, now</span></template>
+      <Paged v-slot="{ items }" :items="specs.disks" label="disks" :reset="source">
       <div class="overflow-x-auto">
         <table class="tbl">
           <thead><tr><th>Mount</th><th class="max-sm:hidden">Device</th><th>Used</th><th class="r">Size</th><th class="r max-sm:hidden">Free</th></tr></thead>
           <tbody>
-            <tr v-for="d in specs.disks" :key="d.mount" :data-disk="d.mount">
+            <tr v-for="d in items" :key="d.mount" :data-disk="d.mount">
               <td class="font-medium">{{ d.mount }}<span v-if="bootMount(d.mount)" class="badge ml-2" title="Holds the bootloader; left out of the fullest disk">boot</span><span v-if="d.network" class="badge ml-2" title="Mounted over the network; not counted in this host's disk total">network</span></td>
               <td class="muted max-sm:hidden">{{ d.device }}<template v-if="d.fstype">, {{ d.fstype }}</template></td>
               <td v-if="elastic(d)" class="num">{{ d.used_bytes == null ? 'n/a' : formatBytes(d.used_bytes) }}</td>
@@ -328,17 +334,22 @@ const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'r
           </tbody>
         </table>
       </div>
-    </div>
+      </Paged>
+    </Section>
 
-    <div v-if="containers.length" class="card mb-5 overflow-hidden" data-testid="containers">
-      <div class="card-head"><h2 class="card-title">Containers</h2><span class="text-xs muted">now</span></div>
+    <Section v-if="containers.length" id="host:containers" title="Containers" class="mb-5 overflow-hidden" data-testid="containers">
+      <template #head>
+        <span class="text-xs muted">{{ containers.length }}, now</span>
+        <StatusDot v-if="containers.some((c) => !c.up)" status="down" :label="`${containers.filter((c) => !c.up).length} down`" />
+      </template>
+      <Paged v-slot="{ items }" :items="containers" label="containers" :reset="source">
       <div class="overflow-x-auto">
         <table class="tbl">
           <thead>
             <tr><th>Name</th><th>State</th><th class="r">CPU</th><th>Memory</th><th class="r">Restarts</th><th class="max-sm:hidden">Image</th></tr>
           </thead>
           <tbody>
-            <tr v-for="c in containers" :key="c.name" :data-container="c.name">
+            <tr v-for="c in items" :key="c.name" :data-container="c.name">
               <td class="font-medium">{{ c.name }}</td>
               <td>
                 <StatusDot :status="c.up ? 'up' : 'down'" :label="c.state + (c.healthy === 0 ? ', unhealthy' : '') + (c.oom_killed ? ', OOM killed' : '')" />
@@ -351,55 +362,58 @@ const runningDeploys = computed(() => windows.value.filter((w) => w.state === 'r
           </tbody>
         </table>
       </div>
-    </div>
+      </Paged>
+    </Section>
 
-    <div v-if="data && isHost" class="grid gap-4" :class="columns === 2 ? 'lg:grid-cols-2' : ''">
+    <Section v-if="data && isHost" id="host:charts" title="Host metrics" plain>
+      <div class="grid gap-4" :class="columns === 2 ? 'lg:grid-cols-2' : ''">
       <TimeChart v-for="c in charts" :key="c.name" :title="c.name" :unit="c.unit" :times="data.times" :series="c.series"
         :compare="compare ? compareSeries(c.name) : null" :compare-label="compareLabel" :events="events" :bands="windows"
         :annotations="annotations" :window="win" sync-key="host" :loading="loading" @zoom="onZoom" @zoomout="zoomOut" />
-    </div>
+      </div>
+    </Section>
     <div v-else-if="!data && !error" class="grid gap-4 lg:grid-cols-2" aria-hidden="true">
       <div v-for="i in 4" :key="i" class="card h-[290px] animate-pulse bg-[var(--color-surface-2)]" />
     </div>
 
-    <template v-if="pushed.length">
-      <h2 class="eyebrow mb-2" :class="isHost ? 'mt-8' : ''">{{ isHost ? 'App metrics' : 'Metrics' }}</h2>
+    <Section v-if="pushed.length" id="host:pushed" :title="isHost ? 'App metrics' : 'Metrics'" plain :class="isHost ? 'mt-8' : ''">
+      <template #head><span class="text-xs muted">{{ pushed.length }}</span></template>
+      <Paged v-slot="{ items }" :items="pushed" :size="12" label="metrics" :reset="source">
       <div class="grid gap-4" :class="columns === 2 ? 'lg:grid-cols-2' : ''">
-        <TimeChart v-for="p in pushed" :key="'pushed-' + p.name" :title="p.name" :unit="pushedUnit(p.name)" :times="p.times" :series="p.series" :events="events" :bands="windows"
+        <TimeChart v-for="p in items" :key="'pushed-' + p.name" :title="p.name" :unit="pushedUnit(p.name)" :times="p.times" :series="p.series" :events="events" :bands="windows"
           :annotations="annotations" :window="win" sync-key="host" :loading="loading" @zoom="onZoom" @zoomout="zoomOut" />
       </div>
-    </template>
+      </Paged>
+    </Section>
 
-    <div v-if="data" class="mt-8 grid gap-4 lg:grid-cols-2">
-      <div class="card" data-testid="windows">
-        <div class="card-head">
-          <span class="h-2 w-3 rounded-full bg-[var(--color-band-edge)]" aria-hidden="true" />
-          <h2 class="card-title">Deployments in this window</h2>
-          <span class="text-xs muted">shaded on the charts</span>
-        </div>
+    <div v-if="data" class="mt-8 grid items-start gap-4 lg:grid-cols-2">
+      <Section id="host:windows" title="Deployments in this window" data-testid="windows">
+        <template #lead><span class="h-2 w-3 rounded-full bg-[var(--color-band-edge)]" aria-hidden="true" /></template>
+        <template #head><span class="text-xs muted">{{ windows.length || 'none' }}, shaded on the charts</span></template>
         <EmptyState v-if="!windows.length" icon="deploy" title="No deployments in this window" />
-        <ul v-else class="divide-y divide-[var(--color-border)] text-sm">
-          <li v-for="w in windows" :key="w.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+        <Paged v-else v-slot="{ items }" :items="newestWindows" label="deployments">
+        <ul class="divide-y divide-[var(--color-border)] text-sm">
+          <li v-for="w in items" :key="w.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
             <span class="font-medium">{{ w.target }}</span><span v-if="w.version" class="muted">{{ w.version }}</span>
             <StatusDot :status="w.state" />
             <button class="link ml-auto text-xs" @click="set(absolute(w.started_ms - 15 * 60000, (w.ended_ms ?? Date.now()) + 15 * 60000))">{{ formatWhen(w.started_ms) }}, zoom to it</button>
           </li>
         </ul>
-      </div>
-      <div class="card" data-testid="events">
-        <div class="card-head">
-          <span class="h-2 w-2 rotate-45 rounded-[1px] bg-[var(--color-event)]" aria-hidden="true" />
-          <h2 class="card-title">Events in this window</h2>
-          <span class="text-xs muted">dashed on the charts</span>
-        </div>
+        </Paged>
+      </Section>
+      <Section id="host:events" title="Events in this window" data-testid="events">
+        <template #lead><span class="h-2 w-2 rotate-45 rounded-[1px] bg-[var(--color-event)]" aria-hidden="true" /></template>
+        <template #head><span class="text-xs muted">{{ events.length || 'none' }}, dashed on the charts</span></template>
         <EmptyState v-if="!events.length" icon="info" title="No events in this window" text="Apps post events such as a release to /api/v1/events." />
-        <ul v-else class="max-h-72 divide-y divide-[var(--color-border)] overflow-y-auto text-sm">
-          <li v-for="e in events" :key="e.id" class="flex gap-3 px-4 py-2">
+        <Paged v-else v-slot="{ items }" :items="newestEvents" label="events">
+        <ul class="divide-y divide-[var(--color-border)] text-sm">
+          <li v-for="e in items" :key="e.id" class="flex gap-3 px-4 py-2">
             <span class="num shrink-0 muted">{{ formatWhen(e.at_ms) }}</span>
             <span>{{ e.title }}<template v-if="e.text"><span class="muted">: {{ e.text }}</span></template></span>
           </li>
         </ul>
-      </div>
+        </Paged>
+      </Section>
     </div>
   </section>
 </template>
