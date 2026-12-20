@@ -20,6 +20,8 @@ const (
 	RetiredTerminated = "terminated"
 	// RetiredRemoved is an admin taking a host that is down off the fleet.
 	RetiredRemoved = "removed"
+	// RetiredReplaced is a deploy tool, or watchtower admin retire, saying the host was replaced.
+	RetiredReplaced = "replaced"
 )
 
 // Retired keeps the retired_sources table, with a copy in memory so the push path reads no database.
