@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn, uniqueEmail, noSideScroll, nav } from './helpers.js'
+import { signIn, uniqueEmail, noSideScroll, nav, settingsTab } from './helpers.js'
 
 test('apps and uptime checks show what they push, not machine numbers', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'apps'), 'viewer')
@@ -129,7 +129,7 @@ test('task-mode agent numbers join their task: use now, peaks after it stops, an
 test('an admin makes a read token that lists the fleet and nothing else', async ({ page, request }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'reader'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   await page.getByRole('tab', { name: 'Read' }).click()
   const name = `coverage-${testInfo.project.name}-${Date.now()}`
@@ -148,7 +148,7 @@ test('an admin makes a read token that lists the fleet and nothing else', async 
 test('an admin makes a read token kept to one deployment target', async ({ page, request }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'deployreader'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   await page.getByRole('tab', { name: 'Read' }).click()
   const name = `computers-${testInfo.project.name}-${Date.now()}`
@@ -170,7 +170,7 @@ test('an admin makes a read token kept to one deployment target', async ({ page,
 test('an admin makes a read token kept to one source group, that reads its sources and their alarms', async ({ page, request }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'groupreader'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   await page.getByRole('tab', { name: 'Read' }).click()
   const name = `servers-${testInfo.project.name}-${Date.now()}`
@@ -214,7 +214,7 @@ test('the fleet shows each host\'s time since boot, and marks one that just rest
 test('an admin makes a history read token that reads a host\'s past and nothing else', async ({ page, request }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'historyreader'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   await page.getByRole('tab', { name: 'Read' }).click()
   const name = `capacity-${testInfo.project.name}-${Date.now()}`
