@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn, uniqueEmail, noSideScroll, nav, turnTo } from './helpers.js'
+import { signIn, uniqueEmail, noSideScroll, nav, settingsTab, turnTo } from './helpers.js'
 
 // startDeployment opens a deployment window as the signed-in admin, as the dashboard's own requests do.
 async function startDeployment(page, body) {
@@ -98,7 +98,7 @@ test('a source that said goodbye is listed as retired, not as down', async ({ pa
 test('an admin makes a deploy token in Settings', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'deploy-token'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   const name = `ci-${testInfo.project.name}-${Date.now()}`
   await page.getByRole('tab', { name: 'Deploy' }).click()
@@ -118,7 +118,7 @@ test('an admin makes a deploy token in Settings', async ({ page }, testInfo) => 
 test('a new token is made in a dialog that opens empty, and its secret shows in a dialog of its own', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'token-dialog'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   const form = page.getByRole('dialog', { name: 'New token' })
   await expect(form.getByRole('tab', { name: 'App push' })).toHaveAttribute('aria-selected', 'true')
@@ -155,7 +155,7 @@ test('a new token is made in a dialog that opens empty, and its secret shows in 
 test('an admin adds a deploy hook, sees its secret once, and a running deployment shows how it answered', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'deploy-hook'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Deploy hooks' }).click()
+  await settingsTab(page, 'Deploy hooks')
   const target = `hooked-${testInfo.project.name}-${Date.now()}`
   await page.getByRole('button', { name: 'New hook' }).click()
   const form = page.getByRole('dialog', { name: 'New hook' })
@@ -191,7 +191,7 @@ test('an admin adds a deploy hook, sees its secret once, and a running deploymen
   await expect(page.locator(`[data-deployment="${target}"]`).getByTestId('hooks')).toContainText('hook.invalid: unreachable, went ahead', { timeout: 15000 })
 
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Deploy hooks' }).click()
+  await settingsTab(page, 'Deploy hooks')
   await page.getByTestId('hooks').locator('tr').filter({ hasText: target }).getByRole('button', { name: 'Delete' }).click()
   await page.getByTestId('confirm').click()
   await expect(page.getByTestId('notice')).toContainText(`Deleted ${target}'s hook`)

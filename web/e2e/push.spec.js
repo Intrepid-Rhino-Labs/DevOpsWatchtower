@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { signIn, uniqueEmail, noSideScroll, nav } from './helpers.js'
+import { signIn, uniqueEmail, noSideScroll, nav, settingsTab } from './helpers.js'
 
 test('a JSON push and an event show on the host page', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'push'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   const app = `app-${testInfo.project.name}-${Date.now()}`.toLowerCase()
   await page.getByLabel('App name').fill(app)

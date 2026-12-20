@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn, uniqueEmail, noSideScroll, nav } from './helpers.js'
+import { signIn, uniqueEmail, noSideScroll, nav, settingsTab } from './helpers.js'
 
 test('an invite link signs in, and an emailed link signs in again', async ({ page }, testInfo) => {
   const email = uniqueEmail(testInfo, 'link')
@@ -133,7 +133,7 @@ test('the time controls zoom, step, compare and keep the window in the URL', asy
 test('an admin makes codes and keys and revokes a token; a viewer sees none of it', async ({ page, browser }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'admin'))
   await nav(page, 'Settings').click()
-  await page.getByRole('link', { name: 'Enrollment' }).click()
+  await settingsTab(page, 'Enrollment')
   // Each opens an empty form in a dialog, and shows what it made in another, with its command.
   await page.getByRole('button', { name: 'Make an enrollment code' }).click()
   const codeForm = page.getByRole('dialog', { name: 'New enrollment code' })
@@ -171,7 +171,7 @@ test('an admin makes codes and keys and revokes a token; a viewer sees none of i
   await page.keyboard.press('Escape')
 
   await noSideScroll(page)
-  await page.getByRole('link', { name: 'Tokens' }).click()
+  await settingsTab(page, 'Tokens')
   await page.getByRole('button', { name: 'New token' }).click()
   const name = `minter-${testInfo.project.name}-${Date.now()}`
   await page.getByRole('tab', { name: 'Minter' }).click()
