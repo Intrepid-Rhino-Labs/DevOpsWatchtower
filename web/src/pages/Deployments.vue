@@ -2,6 +2,8 @@
 import { ref, computed, inject } from 'vue'
 import { api } from '../api.js'
 import PageHeader from '../components/PageHeader.vue'
+import Section from '../components/Section.vue'
+import Paged from '../components/Paged.vue'
 import Stat from '../components/Stat.vue'
 import StatusDot from '../components/StatusDot.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -126,11 +128,12 @@ async function extend(d, mins) {
     </div>
 
     <div class="space-y-5">
-      <div class="card">
-        <div class="card-head"><h2 class="card-title">Running</h2></div>
+      <Section id="deployments:running" title="Running">
+        <template #head><span v-if="running.length" class="badge">{{ running.length }}</span></template>
         <EmptyState v-if="loaded && !running.length" icon="deploy" title="No deployment is running" text="Deploy tools open a window with a deploy token; it shows here while it runs." />
-        <ul v-else class="divide-y divide-[var(--color-border)]">
-          <li v-for="d in running" :key="d.id" class="space-y-2.5 px-4 py-3.5" :data-deployment="d.target">
+        <Paged v-else v-slot="{ items }" :items="running" :size="20" label="running deployments">
+        <ul class="divide-y divide-[var(--color-border)]">
+          <li v-for="d in items" :key="d.id" class="space-y-2.5 px-4 py-3.5" :data-deployment="d.target">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <StatusDot status="running" pill />
               <span class="font-semibold">{{ d.target }}</span>
@@ -162,29 +165,29 @@ async function extend(d, mins) {
             </ul>
           </li>
         </ul>
-      </div>
+        </Paged>
+      </Section>
 
-      <div class="card">
-        <div class="card-head"><h2 class="card-title">Last 7 days</h2><span class="text-xs muted">hover a bar for its times</span></div>
+      <Section id="deployments:timeline" title="Last 7 days">
+        <template #head><span class="text-xs muted">hover a bar for its times</span></template>
         <DeployTimeline :deployments="list" :now="now" />
-      </div>
+      </Section>
 
-      <div>
-        <h2 class="mb-2 font-semibold">History by target</h2>
+      <Section id="deployments:history" title="History by target" plain>
         <div v-if="loaded && !byTarget.length" class="card"><EmptyState icon="log" title="No deployment has ended yet" /></div>
         <div class="space-y-4">
-          <div v-for="[target, ds] in byTarget" :key="target" class="card" :data-target="target">
-            <div class="card-head">
-              <h3 class="card-title">{{ target }}</h3>
+          <Section v-for="[target, ds] in byTarget" :id="`deployments:target:${target}`" :key="target" :title="target" :level="3" :data-target="target">
+            <template #head>
               <p v-if="learned[target]" class="text-xs muted" data-testid="learned">
                 Expects {{ minutes(learned[target].estimate_seconds) }}, settles over {{ minutes(learned[target].settle_window_seconds) }}<template v-if="learned[target].history < 5">: defaults until 5 have finished ({{ learned[target].history }} so far)</template><template v-else>, learned from {{ learned[target].history }}</template>.
               </p>
-            </div>
+            </template>
+            <Paged v-slot="{ items }" :items="ds" :label="`${target} deployments`">
             <div class="overflow-x-auto">
               <table class="tbl">
                 <thead><tr><th>Started</th><th>Version</th><th>Outcome</th><th class="r">Took</th><th class="r">Estimate</th><th class="r">To live</th><th class="r">To normal</th><th>By</th></tr></thead>
                 <tbody>
-                  <tr v-for="d in ds" :key="d.id">
+                  <tr v-for="d in items" :key="d.id">
                     <td class="whitespace-nowrap" :title="new Date(d.started_ms).toLocaleString()">{{ formatWhen(d.started_ms, now) }}</td>
                     <td class="font-mono text-xs">{{ d.version || '' }}</td>
                     <td class="whitespace-nowrap"><StatusDot :status="d.state" :label="outcome(d)" /></td>
@@ -198,9 +201,10 @@ async function extend(d, mins) {
                 </tbody>
               </table>
             </div>
-          </div>
+            </Paged>
+          </Section>
         </div>
-      </div>
+      </Section>
     </div>
   </section>
 </template>

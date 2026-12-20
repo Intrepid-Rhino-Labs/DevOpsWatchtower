@@ -10,7 +10,7 @@ test('a name a server reports shows with its source in text', async ({ page }, t
   await expect(row.getByTestId('source')).toHaveText('check-1')
   await expect(row.getByTestId('source')).toBeVisible()
   const offline = page.getByTestId('retired-row').filter({ hasText: 'Check Diana' })
-  await page.getByTestId('retired').locator('summary').click()
+  await page.getByTestId('retired').getByRole('button', { name: 'Offline' }).click()
   await expect(offline.getByTestId('source')).toHaveText('check-2')
   // Exact, since text otherwise matches in any case, and web-1 is a real host.
   await expect(page.getByText('WEB-1', { exact: true })).toHaveCount(0)
