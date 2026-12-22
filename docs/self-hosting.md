@@ -159,6 +159,10 @@ it in the body, beside the source, and only the source in the subject. Apps and 
 **The collector**: install the new release's tarball the same way. `install.sh` replaces the binaries and
 units and keeps the data and tokens; the collector moves its database forward on start.
 
+**Which version runs**: the sidebar and the foot of Settings show the collector's version and the commit it was
+built from (`v0.38.0 · 3a656e0`). Without signing in, `curl https://watch.example.com/api/v1/brand` gives both, the
+commit in full; `watchtower --version` gives the version on the host.
+
 **Agents**: the collector offers its agents the release it was installed with. When hosts run an older
 agent, the fleet page says so, and an admin's **Update** asks them to move: within 10 minutes each agent asks
 the root-owned `watchtower-agent-update` service on its host to fetch the release from the collector, check

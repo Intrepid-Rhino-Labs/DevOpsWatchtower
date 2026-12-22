@@ -72,7 +72,9 @@ type Registry struct {
 	// ProbeClient is the home organization's HTTP client for checks; others get probe.PublicClient.
 	ProbeClient *http.Client
 	// Version is the collector's; AgentReleases the directory of agent tarballs it offers.
-	Version       string
+	Version string
+	// Commit is the git commit the collector was built from, when known.
+	Commit        string
 	AgentReleases string
 	// Brand is the collector's own name and art, for every organization's dashboard.
 	Brand *brand.Brand
@@ -360,7 +362,7 @@ func (r *Registry) build(t *Tenant) error {
 			}
 		}
 	}
-	srv := &api.Server{Status: t.Status, Names: t.Names, Version: r.Version, AgentReleases: r.AgentReleases, Brand: r.Brand, HostMode: r.Domain != "", CookieDomain: r.cookieDomain(), Store: t.Store, Auth: t.Auth, Live: t.Hub, Alarms: t.Engine, Retired: t.Retired, Deploys: t.Deploys, Events: t.Events,
+	srv := &api.Server{Status: t.Status, Names: t.Names, Version: r.Version, Commit: r.Commit, AgentReleases: r.AgentReleases, Brand: r.Brand, HostMode: r.Domain != "", CookieDomain: r.cookieDomain(), Store: t.Store, Auth: t.Auth, Live: t.Hub, Alarms: t.Engine, Retired: t.Retired, Deploys: t.Deploys, Events: t.Events,
 		RawRetention: r.RawRetention, WebAuthn: wa, Origin: address, Logger: r.logger(), UI: r.UI, Now: r.now, Ingest: r.Ingest}
 	if r.Minute != nil {
 		srv.Minute, srv.Hour = r.Minute.Org(store.OrgValue(t.ID)), r.Hour.Org(store.OrgValue(t.ID))

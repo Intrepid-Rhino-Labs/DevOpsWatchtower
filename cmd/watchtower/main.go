@@ -32,6 +32,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -55,6 +56,28 @@ import (
 )
 
 var version = "dev"
+
+// commit is the git commit the binary was built from, which go build stamps in when it builds inside a
+// checkout, with "-modified" when the tree had uncommitted changes. Empty when there was no checkout.
+func commit() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, modified string
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	if rev != "" && modified == "true" {
+		rev += "-modified"
+	}
+	return rev
+}
 
 type config struct {
 	listen, dataDir, origin string
@@ -395,7 +418,7 @@ func run(logger *slog.Logger, c config) error {
 	}
 	reg := &tenant.Registry{SSO: ssoClient, Brand: b, Domain: c.statusDomain, Dir: c.dataDir, People: svc.DB, BaseURL: svc.BaseURL, Mail: svc.Mail, WebAuthn: wa, Origin: c.origin,
 		RawRetention: c.retention, UI: web.Handler(), Logger: logger, Multi: c.orgs, SignUp: c.signup, DeployHooksPrivate: c.hooksPrivate,
-		Limits: &api.Limits{Sources: c.orgSources, Series: c.orgSeries}, Version: version, AgentReleases: c.agentReleases,
+		Limits: &api.Limits{Sources: c.orgSources, Series: c.orgSeries}, Version: version, Commit: commit(), AgentReleases: c.agentReleases,
 		Ingest: api.NewIngestGate(c.ingestSlots)}
 	opts := store.DefaultOptions()
 	opts.Retention = c.retention
