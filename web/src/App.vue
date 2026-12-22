@@ -7,7 +7,7 @@ import Brand from './components/Brand.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
 import OrgSwitcher from './components/OrgSwitcher.vue'
-import { loadBrand, brand, fullName } from './lib/brand.js'
+import { loadBrand, brand, fullName, build } from './lib/brand.js'
 import { theme, cycleTheme, useMedia, usePoll, stored } from './lib/ui.js'
 import { paletteOpen, helpOpen, counts, refreshCounts } from './lib/shell.js'
 import { addShortcuts, isMac } from './lib/keys.js'
@@ -120,7 +120,7 @@ addShortcuts([
         <button class="btn btn-ghost w-full font-normal muted" :class="collapsed ? 'btn-icon' : '!justify-start'" title="Sign out" :aria-label="collapsed ? 'Sign out' : undefined" @click="signOut">
           <Icon name="logout" /><span v-if="!collapsed">Sign out</span>
         </button>
-        <p v-if="!collapsed" class="px-2.5 pt-1 text-xs muted">{{ fullName }}<template v-if="brand.custom"><br />Powered by DevOpsWatchtower</template></p>
+        <p v-if="!collapsed" class="px-2.5 pt-1 text-xs muted">{{ fullName }}<template v-if="brand.custom"><br />Powered by DevOpsWatchtower</template><template v-if="build"><br /><span class="num" data-testid="build">{{ build }}</span></template></p>
       </div>
     </aside>
 

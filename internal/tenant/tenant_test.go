@@ -567,13 +567,20 @@ func TestBrandIsServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	ui := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "built-in "+r.URL.Path) })
-	r := newRig(t, nil, func(reg *tenant.Registry) { reg.Brand = b; reg.Version = "v9.9.9"; reg.UI = ui })
+	r := newRig(t, nil, func(reg *tenant.Registry) {
+		reg.Brand = b
+		reg.Version = "v9.9.9"
+		reg.Commit = "0123456789abcdef0123456789abcdef01234567"
+		reg.UI = ui
+	})
 	var info struct {
 		Name    string   `json:"name"`
 		Files   []string `json:"files"`
 		Version string   `json:"version"`
+		Commit  string   `json:"commit"`
 	}
 	if code := r.do(nil, "GET", "/api/v1/brand", nil, &info); code != 200 || info.Name != "Acme Monitoring" || info.Version != "v9.9.9" ||
+		info.Commit != "0123456789abcdef0123456789abcdef01234567" ||
 		strings.Join(info.Files, ",") != "/logo-light.svg,/logo-dark.svg,/icon.svg" {
 		t.Errorf("brand = %d %+v", code, info)
 	}

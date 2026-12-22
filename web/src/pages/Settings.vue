@@ -12,6 +12,7 @@ import SettingsAudit from '../components/SettingsAudit.vue'
 import SettingsOrganization from '../components/SettingsOrganization.vue'
 import SettingsRules from '../components/SettingsRules.vue'
 import SettingsStatus from '../components/SettingsStatus.vue'
+import { build } from '../lib/brand.js'
 
 // Settings, one section at a time at /settings/<section>. Everyone has Profile; the rest are for admins,
 // and a viewer who follows a link to one lands on Profile.
@@ -70,6 +71,7 @@ watch(
           <p class="text-sm muted">{{ current.sub }}</p>
         </div>
         <component :is="current.component" :key="current.key" />
+        <p v-if="build" class="mt-10 text-xs muted" data-testid="build-settings">Running DevOpsWatchtower <span class="num">{{ build }}</span></p>
       </div>
     </div>
   </section>

@@ -119,7 +119,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	reg := &tenant.Registry{SSO: ssoClient, Brand: b, Domain: *orgDomain, Dir: dir, AgentReleases: fakeAgentReleases(dir), Version: "v0.99.0", Multi: true, SignUp: true, Limits: &api.Limits{Sources: 50, Series: 20000}, Logger: logger,
+	reg := &tenant.Registry{SSO: ssoClient, Brand: b, Domain: *orgDomain, Dir: dir, AgentReleases: fakeAgentReleases(dir), Version: "v0.99.0", Commit: "3a656e0d1f2b4c5a6e7f8091a2b3c4d5e6f70812", Multi: true, SignUp: true, Limits: &api.Limits{Sources: 50, Series: 20000}, Logger: logger,
 		AlarmEvery: 2 * time.Second, Configure: func(s *api.Server) { s.SignInLimit = 100000 }}
 	// While history loads, the store's clock follows the made-up samples: the collector stores samples at
 	// most its out-of-order window behind the newest, and its own seq records carry its clock.

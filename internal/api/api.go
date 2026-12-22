@@ -85,6 +85,8 @@ type Server struct {
 	Status *status.Service
 	// Version is the collector's own version.
 	Version string
+	// Commit is the git commit it was built from, when known.
+	Commit string
 	// HostMode: each organization is at its own address (the home organization at the collector's own name,
 	// every other at <handle>.<domain>, which is Origin), the address picks the organization, and a
 	// session is the person's on every address of theirs (its cookie is for CookieDomain and below).
@@ -154,6 +156,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/brand", func(w http.ResponseWriter, r *http.Request) {
 		info := s.Brand.Info()
 		info["version"] = s.Version
+		info["commit"] = s.Commit
 		writeJSON(w, info)
 	})
 	mux.HandleFunc("GET /brand/{file}", func(w http.ResponseWriter, r *http.Request) { s.Brand.Serve(w, r, r.PathValue("file")) })
