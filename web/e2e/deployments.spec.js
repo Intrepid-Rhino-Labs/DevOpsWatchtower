@@ -75,6 +75,35 @@ test('a running deployment shows with its deadline, an admin extends it, and cha
   await noSideScroll(page)
 })
 
+test('a finished deployment lists an alarm that fired and cleared while it ran', async ({ page }, testInfo) => {
+  await signIn(page, uniqueEmail(testInfo, 'deploy-alarms'))
+  const headers = { Origin: new URL(page.url()).origin }
+  const app = `noisy-${testInfo.project.name}-${Date.now()}`
+  const { token } = await (await page.request.post('/api/v1/admin/app-tokens', { data: { name: app }, headers })).json()
+  const { id } = await startDeployment(page, { target: app, scope: { sources: [app] }, estimate_seconds: 900 })
+  // load-high fires while the last minute's average load is over 10.
+  const push = async (values, from) => {
+    const samples = values.map((value, i) => ({ metric: 'host.load.1', type: 'gauge', value, ts: from + i }))
+    const res = await page.request.post('/api/v1/push', { data: { source: app, samples }, headers: { Authorization: `Bearer ${token}` } })
+    expect(res.status()).toBe(200)
+  }
+  const states = async () => (await (await page.request.get('/api/v1/alarms')).json()).history.filter((h) => h.source === app).map((h) => h.state)
+  const now = Math.floor(Date.now() / 1000)
+  await push([50], now - 20)
+  await expect.poll(states, { timeout: 15000 }).toEqual(['firing'])
+  await push(Array(10).fill(0), now - 19)
+  await expect.poll(states, { timeout: 15000 }).toEqual(['resolved', 'firing'])
+  const done = await page.request.post(`/api/v1/deployments/${id}/done`, { data: { outcome: 'succeeded' }, headers })
+  expect(done.status()).toBe(200)
+
+  await page.goto('/deployments')
+  const alarms = page.locator(`[data-target="${app}"]`).getByTestId('alarms')
+  await alarms.getByText('1 fired', { exact: true }).click()
+  await expect(alarms.getByRole('listitem')).toContainText(`load-high on ${app} fired`)
+  await expect(alarms.getByRole('listitem')).toContainText('cleared')
+  await noSideScroll(page)
+})
+
 test('a viewer sees deployments but cannot extend them', async ({ page }, testInfo) => {
   await signIn(page, uniqueEmail(testInfo, 'deploy-admin'))
   const target = `view-${testInfo.project.name}-${Date.now()}`

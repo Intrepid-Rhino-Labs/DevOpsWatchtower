@@ -146,6 +146,11 @@ window are learned per target once 5 deployments have finished. `live` says the 
 the tool's checks; the window stays open until `done`, but clients waiting until live carry on at once
 instead of waiting out the settle.
 
+A deployment lists the alarms that fired on its scope during its window, with when each fired and cleared.
+That includes an alarm that cleared before the window ended, which is never emailed as an alarm. The list is
+on the Deployments page, in `alarms` on `GET /api/v1/deployments/$ID`, and in the email to people who get
+deployment ends. A read token does not see it.
+
 Machines that should hold off while a deploy runs, such as an app's clients, read the windows with a read
 token instead of a deploy token, which they could use to open and close windows. Make one kept to the
 deployments of one target, with `watchtower admin read-token computers --scopes deployments --targets
