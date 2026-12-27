@@ -339,6 +339,8 @@ type notice struct {
 	rule, key, source, what string
 	value                   float64
 	absence                 bool
+	// text is what the email says under the alarm's line, or "".
+	text string
 }
 
 // Evaluate runs every rule once, moves alarm states, and emails what changed, one email per source.
@@ -414,7 +416,7 @@ func (e *Engine) advance(r Rule, obs []observation, now time.Time) ([]notice, er
 					return out, err
 				}
 				history(o.key, o.source, StateFiring, o.value)
-				out = append(out, notice{r.Name, o.key, o.source, StateFiring, o.value, r.Kind == Absence})
+				out = append(out, notice{r.Name, o.key, o.source, StateFiring, o.value, r.Kind == Absence, ""})
 			} else {
 				if err := set(o.key, o.source, StatePending, now.Unix(), 0, o.value); err != nil {
 					return out, err
@@ -427,7 +429,7 @@ func (e *Engine) advance(r Rule, obs []observation, now time.Time) ([]notice, er
 					return out, err
 				}
 				history(o.key, o.source, StateFiring, o.value)
-				out = append(out, notice{r.Name, o.key, o.source, StateFiring, o.value, r.Kind == Absence})
+				out = append(out, notice{r.Name, o.key, o.source, StateFiring, o.value, r.Kind == Absence, ""})
 			} else if err := set(o.key, o.source, StatePending, cur.since, 0, o.value); err != nil {
 				return out, err
 			}
@@ -435,7 +437,7 @@ func (e *Engine) advance(r Rule, obs []observation, now time.Time) ([]notice, er
 			sent := cur.lastSent
 			if now.Sub(time.Unix(cur.lastSent, 0)) >= Repeat {
 				sent = now.Unix()
-				out = append(out, notice{r.Name, o.key, o.source, "still firing", o.value, r.Kind == Absence})
+				out = append(out, notice{r.Name, o.key, o.source, "still firing", o.value, r.Kind == Absence, ""})
 			}
 			if err := set(o.key, o.source, StateFiring, cur.since, sent, o.value); err != nil {
 				return out, err
@@ -470,7 +472,7 @@ func (e *Engine) clear(r Rule, key string, cur stateRow, now time.Time, value fl
 		return nil, nil
 	}
 	e.DB.Exec(`INSERT INTO alarm_history (at, rule, key, source, state, value) VALUES (?, ?, ?, ?, ?, ?)`, now.Unix(), r.Name, key, cur.source, StateResolved, nullFloat(value))
-	return &notice{r.Name, key, cur.source, StateResolved, value, r.Kind == Absence}, nil
+	return &notice{r.Name, key, cur.source, StateResolved, value, r.Kind == Absence, ""}, nil
 }
 
 func nullFloat(v float64) any {
@@ -503,50 +505,21 @@ func (e *Engine) send(notices []notice, now time.Time) error {
 		}
 		bySource[n.source] = append(bySource[n.source], n)
 	}
-	sources := make([]string, 0, len(bySource))
-	for s := range bySource {
-		sources = append(sources, s)
-	}
-	sort.Strings(sources)
-	for _, src := range sources {
-		ns := bySource[src]
-		if e.sourceDead(src) {
-			kept := ns[:0]
-			for _, n := range ns {
-				if n.absence || n.what == StateResolved {
-					kept = append(kept, n)
-				}
-			}
-			ns = kept
-		}
-		if len(ns) == 0 {
-			continue
-		}
-		var body strings.Builder
-		counts := map[string]int{}
+	var due []notice
+	for src, ns := range bySource {
+		dead := e.sourceDead(src)
 		for _, n := range ns {
-			counts[n.what]++
-			fmt.Fprintf(&body, "%s  %s  %s", strings.ToUpper(n.what), n.rule, n.key)
-			if !math.IsNaN(n.value) {
-				fmt.Fprintf(&body, "  value %.4g", n.value)
-			}
-			body.WriteString("\n")
-			if n.rule == MustStayRule && n.what != StateResolved {
-				body.WriteString("  " + e.missingWhy(n.source) + "\n")
+			if !dead || n.absence || n.what == StateResolved {
+				due = append(due, n)
 			}
 		}
-		var parts []string
-		for _, w := range []string{StateFiring, "still firing", StateResolved} {
-			if counts[w] > 0 {
-				parts = append(parts, fmt.Sprintf("%d %s", counts[w], w))
-			}
-		}
-		subject := fmt.Sprintf("[DevOpsWatchtower] %s: %s", src, strings.Join(parts, ", "))
-		body.WriteString(e.reportedNames(src))
-		body.WriteString("\nSent " + now.UTC().Format(time.RFC1123) + "\n")
-		errs = append(errs, e.mailTo(MailAlarms, subject, body.String()))
 	}
-	return errors.Join(errs...)
+	to, err := e.Recipients(MailAlarms)
+	errs = append(errs, err)
+	for _, r := range to {
+		errs = append(errs, e.owe(r.Email, due, now, time.Time{}))
+	}
+	return errors.Join(append(errs, e.deliver(now))...)
 }
 
 // Kinds of email, which notify-list entries and people each choose.
@@ -617,23 +590,37 @@ func (e *Engine) Recipients(kind string) ([]Recipient, error) {
 	return out, nil
 }
 
-// mailTo sends one message to everyone who receives kind.
-func (e *Engine) mailTo(kind, subject, body string) error {
+// mailTo sends one message to everyone who receives kind, and returns the addresses it did not reach.
+func (e *Engine) mailTo(kind, subject, body string) (failed []string, err error) {
 	to, err := e.Recipients(kind)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var errs []error
 	for _, r := range to {
 		if err := e.Mail.Send(mail.Message{To: r.Email, Subject: e.subject(subject), Body: body}); err != nil {
-			errs = append(errs, err)
+			failed, errs = append(failed, r.Email), append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return failed, errors.Join(errs...)
 }
 
 // MailTo is mailTo for other packages, such as deployment notices.
-func (e *Engine) MailTo(kind, subject, body string) error { return e.mailTo(kind, subject, body) }
+func (e *Engine) MailTo(kind, subject, body string) error {
+	_, err := e.mailTo(kind, subject, body)
+	return err
+}
+
+// mailAlarms sends one message about ns to everyone who receives alarms. An address it does not reach is
+// owed ns, which Evaluate sends in an email per source.
+func (e *Engine) mailAlarms(ns []notice, subject, body string, now time.Time) error {
+	failed, err := e.mailTo(MailAlarms, subject, body)
+	errs := []error{err}
+	for _, email := range failed {
+		errs = append(errs, e.owe(email, ns, now, now))
+	}
+	return errors.Join(errs...)
+}
 
 // hold keeps a notice's email back while a deployment covers its source: a firing alarm is remembered for
 // Release, and the resolve of a held alarm sends nothing. It reports whether the notice was held. The
@@ -688,8 +675,7 @@ func (e *Engine) Release(deployment, target string) error {
 		return err
 	}
 	var body strings.Builder
-	type held struct{ rule, key string }
-	var firing []held
+	var firing []notice
 	var sources []string
 	for rows.Next() {
 		var rule, key, source string
@@ -701,7 +687,11 @@ func (e *Engine) Release(deployment, target string) error {
 		if e.silenced(rule, source, now) {
 			continue
 		}
-		firing = append(firing, held{rule, key})
+		n := notice{rule: rule, key: key, source: source, what: StateFiring, value: math.NaN()}
+		if v.Valid {
+			n.value = v.Float64
+		}
+		firing = append(firing, n)
 		sources = append(sources, source)
 		fmt.Fprintf(&body, "FIRING  %s  %s", rule, key)
 		if v.Valid {
@@ -722,7 +712,7 @@ func (e *Engine) Release(deployment, target string) error {
 	body.WriteString(e.reportedNames(sources...))
 	body.WriteString("\nThese alarms fired while deployment " + target + " held their email, and are still firing.\n")
 	body.WriteString("Sent " + now.UTC().Format(time.RFC1123) + "\n")
-	return e.mailTo(MailAlarms, fmt.Sprintf("[DevOpsWatchtower] firing after deployment %s: %d firing", target, len(firing)), body.String())
+	return e.mailAlarms(firing, fmt.Sprintf("[DevOpsWatchtower] firing after deployment %s: %d firing", target, len(firing)), body.String(), now)
 }
 
 // OverrunRule is the rule name of the notice for a deployment that ran past its deadline.
@@ -736,8 +726,9 @@ func (e *Engine) Announce(rule, key, source, text string) error {
 	if e.silenced(rule, source, now) {
 		return nil
 	}
-	body := fmt.Sprintf("FIRING  %s  %s\n%s\n\nSent %s\n", rule, key, text, now.UTC().Format(time.RFC1123))
-	return e.mailTo(MailAlarms, fmt.Sprintf("[DevOpsWatchtower] %s: 1 firing", source), body)
+	ns := []notice{{rule: rule, key: key, source: source, what: StateFiring, value: math.NaN(), text: text}}
+	subject, body := e.compose(source, ns, now)
+	return e.mailAlarms(ns, subject, body, now)
 }
 
 // missingWhy says, for a must-stay source that is missing, what is known of why.
