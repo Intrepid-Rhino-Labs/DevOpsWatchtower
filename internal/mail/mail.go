@@ -82,5 +82,7 @@ func (s SMTP) Send(m Message) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server has the message, so a failed goodbye is no failure: the caller would send it twice.
+	c.Quit()
+	return nil
 }

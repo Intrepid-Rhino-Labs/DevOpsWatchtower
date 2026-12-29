@@ -341,6 +341,22 @@ CREATE TABLE ec2_instances (
 	updated INTEGER NOT NULL
 );
 `,
+	// 17: alarm email no mail server has taken yet (package alarm): the latest word on each alarm that each
+	// address is still to be told, and when it was last tried (0: not yet).
+	`
+CREATE TABLE unsent_alarm_mail (
+	email TEXT NOT NULL,
+	rule TEXT NOT NULL,
+	key TEXT NOT NULL,
+	source TEXT NOT NULL,
+	what TEXT NOT NULL,
+	value REAL,
+	text TEXT NOT NULL DEFAULT '',
+	queued INTEGER NOT NULL,
+	tried INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (email, rule, key)
+);
+`,
 }
 
 // Version is the version Migrate brings a database to.

@@ -190,6 +190,24 @@ func TestAlarmInScopeIsHeldThenMailedWhenTheWindowEnds(t *testing.T) {
 	}
 }
 
+// A mail server that is down as the window ends must not cost anyone the alarms it held.
+func TestHeldAlarmsAreMailedLaterWhenMailIsDownAsTheWindowEnds(t *testing.T) {
+	r := newRig(t)
+	r.history(t)
+	d := r.start(t, "app", []string{"web-1"}, 900)
+	load := map[string]float64{"web-1": 10}
+	r.run(t, time.Minute, load)
+	r.smtp.Refuse(func(string) bool { return true })
+	if _, err := r.svc.Finish("test", d.ID, Succeeded, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.smtp.Refuse(nil)
+	r.run(t, 2*time.Minute, load)
+	if got := r.subjects(); !slices.Equal(got, []string{"ops@example.com: [DevOpsWatchtower] web-1: 1 firing"}) {
+		t.Errorf("emails 2 minutes after the window ended = %q", got)
+	}
+}
+
 func TestAlarmResolvedDuringTheWindowSendsNothing(t *testing.T) {
 	r := newRig(t)
 	r.history(t)

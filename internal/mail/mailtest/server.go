@@ -18,8 +18,11 @@ type Server struct {
 	ln       net.Listener
 	mu       sync.Mutex
 	messages []Received
+	refuse   func(to string) bool
 	// OnMessage, when set, is called for each message as it arrives.
 	OnMessage func(Received)
+	// HangUp closes the connection once a message is taken, before the client says QUIT.
+	HangUp bool
 }
 
 // Start listens on addr (use 127.0.0.1:0 for any free port).
@@ -41,6 +44,19 @@ func (s *Server) Messages() []Received {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Received(nil), s.messages...)
+}
+
+// Refuse turns away every message to an address f picks, from now on; nil takes them all.
+func (s *Server) Refuse(f func(to string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuse = f
+}
+
+func (s *Server) refused(to string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.refuse != nil && s.refuse(to)
 }
 
 func (s *Server) serve() {
@@ -74,6 +90,10 @@ func (s *Server) handle(conn net.Conn) {
 			if i := strings.Index(line, "<"); i >= 0 {
 				to = strings.TrimSuffix(line[i+1:], ">")
 			}
+			if s.refused(to) {
+				tp.PrintfLine("451 try again later")
+				continue
+			}
 			tp.PrintfLine("250 ok")
 		case "DATA":
 			tp.PrintfLine("354 go ahead")
@@ -90,6 +110,9 @@ func (s *Server) handle(conn net.Conn) {
 				on(msg)
 			}
 			tp.PrintfLine("250 queued")
+			if s.HangUp {
+				return
+			}
 		case "RSET", "NOOP":
 			tp.PrintfLine("250 ok")
 		case "QUIT":

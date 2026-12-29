@@ -111,6 +111,10 @@ those in `machines`, so a source in a new group, or in none, is covered. A rule 
 upgrade the collector before you use it. A silenced alarm still shows on the alarms page, under Silenced rather than Firing, and sends
 no email until the silence ends.
 
+A firing alarm is emailed again every 4 hours. When the mail server does not take an alarm email, the
+collector tries it again every minute, only for the addresses it did not reach, and keeps trying after a
+restart. It stops after 4 hours, or once the alarm is silenced or the address no longer gets alarms.
+
 The collector reads the file only when it starts, and does not start on rules it refuses. Check a change
 before you restart it:
 
