@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"slices"
@@ -242,33 +243,79 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"source": name, "must_stay": *body.MustStay})
 }
 
-// removeSource takes a host that is down off the fleet, as if it had said goodbye: for one that stopped
-// for good without one. Its next push brings it back. Never one that is reporting, and never one marked as
-// must stay up.
-func (s *Server) removeSource(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("source")
+// takeOff retires a source that has stopped for good without a goodbye, as a goodbye would have: its
+// absence alarm ends with no email, and its next push brings it back. A source already retired stays as it
+// is (already is true). Never one marked as must stay up, and one that pushed within LateWithin only with
+// force. Otherwise it answers with the status code and why.
+func (s *Server) takeOff(name, reason string, force bool) (x store.Retirement, already bool, code int, why string) {
 	src, ok := s.knownSource(name)
 	if !ok || name == alarm.ProbeSource || s.Retired == nil {
-		http.Error(w, "no such source", http.StatusNotFound)
-		return
+		return x, false, http.StatusNotFound, "no such source"
 	}
 	if must, err := s.Auth.MustStay(); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		return x, false, http.StatusInternalServerError, err.Error()
 	} else if must[name] {
-		http.Error(w, name+" is marked as must stay up; unmark it first", http.StatusConflict)
+		return x, false, http.StatusConflict, name + " is marked as must stay up; unmark it first"
+	}
+	if x, ok := s.Retired.All()[name]; ok {
+		return x, true, 0, ""
+	}
+	if !force && s.now().Sub(time.UnixMilli(src.LastPush)) <= LateWithin {
+		return x, false, http.StatusConflict, name + " is still reporting; only a host that is down can be removed"
+	}
+	if err := s.Retired.Retire(name, reason, s.now()); err != nil {
+		return x, false, http.StatusInternalServerError, err.Error()
+	}
+	return s.Retired.All()[name], false, 0, ""
+}
+
+// removeSource takes a host that is down off the fleet from its page, for an admin.
+func (s *Server) removeSource(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("source")
+	x, already, code, why := s.takeOff(name, store.RetiredRemoved, false)
+	if code != 0 {
+		http.Error(w, why, code)
 		return
 	}
-	if s.now().Sub(time.UnixMilli(src.LastPush)) <= LateWithin {
-		http.Error(w, name+" is still reporting; only a host that is down can be removed", http.StatusConflict)
+	if !already {
+		s.Auth.Audit(person(r).Email, "source removed", name+" taken off the fleet while down")
+	}
+	writeJSON(w, map[string]any{"source": name, "reason": x.Reason})
+}
+
+// retireReasons are the reasons a deploy tool or an admin may retire a source for.
+var retireReasons = map[string]bool{store.RetiredReplaced: true, store.RetiredRemoved: true}
+
+// retireSource is removeSource for a deploy tool, which holds a deploy token and has just stopped the
+// host itself: {"reason": "replaced" (the default) or "removed", "force": true}. force retires a host
+// that pushed within LateWithin, as one terminated a moment ago did.
+func (s *Server) retireSource(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.deployCaller(w, r, true)
+	if !ok {
 		return
 	}
-	if err := s.Retired.Retire(name, store.RetiredRemoved, s.now()); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	body := struct {
+		Reason string `json:"reason"`
+		Force  bool   `json:"force"`
+	}{Reason: store.RetiredReplaced}
+	if err := readJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		jsonError(w, http.StatusBadRequest, `want {"reason": "replaced" or "removed", "force": true or false}, or no body`)
 		return
 	}
-	s.Auth.Audit(person(r).Email, "source removed", name+" taken off the fleet while down")
-	writeJSON(w, map[string]any{"source": name, "reason": store.RetiredRemoved})
+	if !retireReasons[body.Reason] {
+		jsonError(w, http.StatusBadRequest, "reason must be "+store.RetiredReplaced+" or "+store.RetiredRemoved)
+		return
+	}
+	name := r.PathValue("source")
+	x, already, code, why := s.takeOff(name, body.Reason, body.Force)
+	if code != 0 {
+		jsonError(w, code, why)
+		return
+	}
+	if !already {
+		s.Auth.Audit(c.actor, "source retired", name+" taken off the fleet: "+x.Reason)
+	}
+	writeJSON(w, map[string]any{"source": name, "reason": x.Reason, "at_ms": x.At, "already": already})
 }
 
 // addEvent takes an annotation from a source's token or from a signed-in admin.

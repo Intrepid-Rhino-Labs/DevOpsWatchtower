@@ -124,6 +124,21 @@ whose instance is terminated or shutting down. An instance EC2 no longer knows c
 EC2 showed it to this collector while it ran, so a host in another account or region is never retired this
 way. An admin can also take a host that is down off the fleet from its page (Remove from fleet).
 
+A release that replaces a host can retire the old one itself, with the deploy token it already holds, so
+nothing waits on a goodbye that may not arrive:
+
+```sh
+curl -X POST -H "Authorization: Bearer $DEPLOY_TOKEN" -d '{"reason": "replaced", "force": true}' https://watchtower.example.com/api/v1/sources/old-host/retire
+```
+
+`reason` is `replaced` (the default) or `removed`, and the body may be left out. A source that never
+pushed is refused (404), and so is one that reported in the last 5 minutes (409) unless `force` is true,
+which is for a host the release stopped a moment ago. Retiring a source that is already retired succeeds
+and changes nothing (`"already": true`). A signed-in admin may make the same call. On the collector's own
+host, `watchtower admin --data DIR --origin URL retire <source> [--reason replaced|removed] [--force]` does
+it with no token to hand: it asks the running collector at `--origin`, with a deploy token it makes and
+revokes. A retired source's absence alarm ends with no email, and its next push brings it back.
+
 A host that should never stop is marked **Must stay up** on its page (an admin's choice, per host). It is
 never retired: its goodbye, or EC2 saying its instance is terminated, fires the collector's own alarm
 `must-stay-missing` at once, and so does 2 minutes of silence. The rules file's absence rules leave such a
