@@ -131,6 +131,8 @@ type Deployment struct {
 	HooksFailed []string `json:"hooks_failed"`
 	// Hooks is how each hook answered the window's start.
 	Hooks []HookCall `json:"hooks"`
+	// Alarms are those that fired on its scope during the window, their email held or not.
+	Alarms []Alarm `json:"alarms"`
 
 	baseline []Band
 }
@@ -299,7 +301,7 @@ func (s *Service) Start(ctx context.Context, actor string, req StartRequest) (De
 	d := Deployment{ID: newID(), Target: req.Target, Scope: req.Scope, State: Running, EstimateSeconds: estimate,
 		SettleWindowSeconds: learned.SettleWindowSeconds, StartedMs: now.UnixMilli(),
 		DeadlineMs: now.Add(time.Duration(estimate) * time.Second).UnixMilli(),
-		Caller:     req.Caller, Description: req.Description, Version: req.Version, CreatedBy: actor, HooksFailed: []string{}, Hooks: []HookCall{}}
+		Caller:     req.Caller, Description: req.Description, Version: req.Version, CreatedBy: actor, HooksFailed: []string{}, Hooks: []HookCall{}, Alarms: []Alarm{}}
 	if len(hooks) == 0 {
 		ready := d.StartedMs
 		d.ReadyMs = &ready
@@ -514,8 +516,8 @@ func (s *Service) end(d Deployment) {
 		outcome = *d.Outcome
 	}
 	s.mail(alarm.MailDeployEnd, fmt.Sprintf("[DevOpsWatchtower] deployment %s: %s", d.State, d.Target),
-		fmt.Sprintf("Deployment %s of %s ended: %s.\n\nOutcome: %s\nVersion: %s\nTook: %s, against an estimate of %s\nTime to live: %s\nTime to normal: %s\n%s",
-			d.ID, d.Target, d.State, outcome, orNone(d.Version), took, time.Duration(d.EstimateSeconds)*time.Second, live, normal, noteText(d)))
+		fmt.Sprintf("Deployment %s of %s ended: %s.\n\nOutcome: %s\nVersion: %s\nTook: %s, against an estimate of %s\nTime to live: %s\nTime to normal: %s\n%s%s",
+			d.ID, d.Target, d.State, outcome, orNone(d.Version), took, time.Duration(d.EstimateSeconds)*time.Second, live, normal, alarmsText(d), noteText(d)))
 }
 
 func noteText(d Deployment) string {
@@ -612,7 +614,7 @@ func scan(row interface{ Scan(...any) error }) (Deployment, error) {
 	if failed != "" {
 		d.HooksFailed = strings.Split(failed, ",")
 	}
-	d.Hooks = []HookCall{}
+	d.Hooks, d.Alarms = []HookCall{}, []Alarm{}
 	json.Unmarshal([]byte(scope), &d.Scope)
 	json.Unmarshal([]byte(baseline), &d.baseline)
 	if ended.Valid {
@@ -749,7 +751,7 @@ func (s *Service) query(q string, args ...any) ([]Deployment, error) {
 			out[i].Hooks = c
 		}
 	}
-	return out, nil
+	return out, s.fired(out)
 }
 
 // Holding is the alarm engine's Hold: the running deployment, if any, whose scope covers source.

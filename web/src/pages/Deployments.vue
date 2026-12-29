@@ -99,6 +99,13 @@ function hookLabel(c) {
 }
 // toLive is how long a deployment took to come up, from its start to the deploy tool saying it was live.
 const toLive = (d) => (d.live_ms == null ? null : Math.max(0, Math.round((d.live_ms - d.started_ms) / 1000)))
+// A deployment's alarms: how many fired, how many of them were firing as it ended, and each one's times.
+function alarmCount(d) {
+  const left = d.alarms.filter((a) => a.cleared_ms == null).length
+  return `${d.alarms.length} fired${left ? `, ${left} not cleared` : ''}`
+}
+const alarmTimes = (a) =>
+  `fired ${a.times > 1 ? `${a.times} times from ` : ''}${clock(a.fired_ms)}, ${a.cleared_ms == null ? 'still firing at the end' : `cleared ${clock(a.cleared_ms)}`}`
 const outcome = (d) => (d.outcome && d.state !== 'done' && d.outcome !== d.state ? `${d.state}, ${d.outcome}` : d.state)
 
 async function extend(d, mins) {
@@ -185,7 +192,7 @@ async function extend(d, mins) {
             <Paged v-slot="{ items }" :items="ds" :label="`${target} deployments`">
             <div class="overflow-x-auto">
               <table class="tbl">
-                <thead><tr><th>Started</th><th>Version</th><th>Outcome</th><th class="r">Took</th><th class="r">Estimate</th><th class="r">To live</th><th class="r">To normal</th><th>By</th></tr></thead>
+                <thead><tr><th>Started</th><th>Version</th><th>Outcome</th><th class="r">Took</th><th class="r">Estimate</th><th class="r">To live</th><th class="r">To normal</th><th>Alarms</th><th>By</th></tr></thead>
                 <tbody>
                   <tr v-for="d in items" :key="d.id">
                     <td class="whitespace-nowrap" :title="new Date(d.started_ms).toLocaleString()">{{ formatWhen(d.started_ms, now) }}</td>
@@ -196,6 +203,15 @@ async function extend(d, mins) {
                     <td class="r whitespace-nowrap muted">{{ minutes(d.estimate_seconds) }}</td>
                     <td class="r whitespace-nowrap">{{ minutes(toLive(d)) }}</td>
                     <td class="r whitespace-nowrap">{{ minutes(d.time_to_normal_seconds) }}</td>
+                    <td class="whitespace-nowrap" data-testid="alarms">
+                      <span v-if="!d.alarms.length" class="muted">none</span>
+                      <details v-else>
+                        <summary class="cursor-pointer">{{ alarmCount(d) }}</summary>
+                        <ul class="mt-1 w-72 space-y-1 whitespace-normal text-xs [overflow-wrap:anywhere]">
+                          <li v-for="a in d.alarms" :key="a.rule + a.key" :title="a.key"><span class="font-medium">{{ a.rule }}</span> on {{ a.source }} <span class="muted">{{ alarmTimes(a) }}</span></li>
+                        </ul>
+                      </details>
+                    </td>
                     <td class="muted">{{ d.caller || d.created_by }}</td>
                   </tr>
                 </tbody>

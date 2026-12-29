@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS alarm_history (
 	state TEXT NOT NULL,
 	value REAL
 );
+CREATE INDEX IF NOT EXISTS alarm_history_at ON alarm_history (at);
 CREATE TABLE IF NOT EXISTS silences (
 	id INTEGER PRIMARY KEY,
 	rule TEXT NOT NULL,
